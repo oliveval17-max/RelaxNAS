@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -19,13 +20,25 @@ from .export import save_snapshot
 from .inventory import Inventory
 from .planner import build_plan, count_changes
 
-BG = "#16213e"        # bleu nuit
-BG_DARK = "#10192f"   # panneau latéral
-BG_ROW = "#1f2f52"    # lignes alternées
-ACCENT = "#ff8c1a"    # orange
-FG = "#f5f6fa"
-FG_DIM = "#9aa5b8"
+# Palette (choix utilisateur, déc. 2026)
+BG = "#150a20"        # fond de fenêtre
+BG_DARK = "#1e1032"   # bandeaux, panneau latéral, pied de page
+BG_ROW = "#2b0f5d"    # lignes alternées
+FIELD_BG = "#2b0f5d"  # fond des champs de saisie
+FIELD_BORDER = "#f62f03"
+ACCENT = "#f62f03"    # titre, boutons, accents
+FG = "#f5f6fa"        # texte principal (blanc)
+FG_DIM = "#b9a9d6"    # texte secondaire
 OK_GREEN = "#5dd39e"
+
+
+def _pick_family(root: tk.Misc, candidates: list[str]) -> str:
+    """Renvoie la première famille de police réellement installée."""
+    families = set(tkfont.families(root))
+    for candidate in candidates:
+        if candidate in families:
+            return candidate
+    return "Helvetica"
 
 
 class RelaxNasApp:
@@ -50,10 +63,23 @@ class RelaxNasApp:
         root.geometry("980x640")
         root.configure(bg=BG)
 
+        self.fam, title_family = self._fonts(root)
+        self.font_title = (title_family, 42, "bold")
+
         self.container = tk.Frame(root, bg=BG)
         self.container.pack(fill="both", expand=True)
 
         self._screen_connexion(host, port, user, insecure)
+
+    @staticmethod
+    def _fonts(root: tk.Tk) -> tuple[str, str]:
+        body = _pick_family(root, ["Ubuntu", "Free Sans", "DejaVu Sans", "Noto Sans"])
+        title = _pick_family(
+            root,
+            ["Orbitron", "Audiowide", "Michroma", "Exo 2", "Exo", "Rajdhani",
+             "Ethnocentric", "Zekton", body],
+        )
+        return body, title
 
     # ------------------------------------------------------------------
     # Écran 1 : connexion
@@ -63,43 +89,52 @@ class RelaxNasApp:
         frame.pack(expand=True)
 
         tk.Label(
-            frame, text="RelaxNAS", font=("Helvetica", 22, "bold"),
+            frame, text="RelaxNAS", font=self.font_title,
             bg=BG, fg=ACCENT,
         ).pack(pady=(30, 4))
         tk.Label(
             frame,
             text="Lecture de la configuration — aucune modification du NAS",
-            font=("Helvetica", 10), bg=BG, fg=FG_DIM,
+            font=(self.fam, 10), bg=BG, fg=FG_DIM,
         ).pack(pady=(0, 24))
 
-        def field(label: str, initial: str = "", show: str = "") -> tk.Entry:
-            row = tk.Frame(frame, bg=BG)
-            row.pack(fill="x", padx=60, pady=4)
-            tk.Label(row, text=label, width=18, anchor="w", bg=BG, fg=FG).pack(side="left")
-            entry = tk.Entry(row, show=show, bg=BG_ROW, fg=FG, insertbackground=FG,
-                             relief="flat", width=28)
-            entry.pack(side="left", ipady=4)
+        form = tk.Frame(frame, bg=BG)
+        form.pack()
+
+        def field(row_idx: int, label: str, initial: str = "", show: str = "") -> tk.Entry:
+            tk.Label(form, text=label, anchor="w", bg=BG, fg=FG,
+                     font=(self.fam, 10)).grid(row=row_idx, column=0, sticky="w", padx=(0, 12), pady=5)
+            entry = tk.Entry(
+                form, show=show, bg=FIELD_BG, fg=FG, insertbackground=FG,
+                relief="flat", width=28, highlightthickness=1,
+                highlightbackground=FIELD_BORDER, highlightcolor=FIELD_BORDER,
+                font=(self.fam, 10),
+            )
+            entry.grid(row=row_idx, column=1, ipady=5, pady=5)
             if initial:
                 entry.insert(0, initial)
             return entry
 
-        self.ent_host = field("Adresse du NAS", host or "")
-        self.ent_port = field("Port", str(port) if port else "")
-        self.ent_user = field("Compte admin", user or "")
-        self.ent_pass = field("Mot de passe", show="*")
+        self.ent_host = field(0, "Adresse du NAS", host or "")
+        self.ent_port = field(1, "Port", str(port) if port else "")
+        self.ent_user = field(2, "Compte admin", user or "")
+        self.ent_pass = field(3, "Mot de passe", show="*")
 
         self.var_https = tk.BooleanVar(value=True)
         self.var_insecure = tk.BooleanVar(value=bool(insecure))
-        opts = tk.Frame(frame, bg=BG)
-        opts.pack(padx=60, pady=(8, 0), anchor="w")
+        # encart centré par rapport au formulaire (colonne 0+1)
+        opts = tk.Frame(form, bg=BG)
+        opts.grid(row=4, column=0, columnspan=2, pady=(12, 0))
         tk.Checkbutton(opts, text="HTTPS", variable=self.var_https, bg=BG, fg=FG,
-                       activebackground=BG, selectcolor=BG_ROW).pack(side="left", padx=(0, 16))
+                       activebackground=BG, selectcolor=FIELD_BG,
+                       font=(self.fam, 10)).pack(side="left", padx=(0, 16))
         tk.Checkbutton(opts, text="Certificat auto-signé (--insecure)", variable=self.var_insecure,
-                       bg=BG, fg=FG, activebackground=BG, selectcolor=BG_ROW).pack(side="left")
+                       bg=BG, fg=FG, activebackground=BG, selectcolor=FIELD_BG,
+                       font=(self.fam, 10)).pack(side="left")
 
         btn = tk.Button(
             frame, text="Lire le NAS", command=self._connect,
-            bg=ACCENT, fg=BG_DARK, font=("Helvetica", 11, "bold"),
+            bg=ACCENT, fg=FG, font=(self.fam, 11, "bold"),
             relief="flat", padx=24, pady=6, cursor="hand2",
         )
         btn.pack(pady=24)
@@ -174,7 +209,7 @@ class RelaxNasApp:
         tk.Label(
             header,
             text=f"{info.get('hostname', 'NAS')} — {info.get('model', '')} — {info.get('version_string', '')}",
-            font=("Helvetica", 13, "bold"), bg=BG_DARK, fg=FG, anchor="w",
+            font=(self.fam, 13, "bold"), bg=BG_DARK, fg=FG, anchor="w",
         ).pack(fill="x", padx=16, pady=10)
 
         body = tk.Frame(self.container, bg=BG)
@@ -184,11 +219,11 @@ class RelaxNasApp:
         left = tk.Frame(body, bg=BG_DARK, width=220)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        tk.Label(left, text="UTILISATEURS", font=("Helvetica", 10, "bold"),
+        tk.Label(left, text="UTILISATEURS", font=(self.fam, 10, "bold"),
                  bg=BG_DARK, fg=ACCENT, anchor="w").pack(fill="x", padx=12, pady=(12, 6))
         self.user_list = tk.Listbox(left, bg=BG_DARK, fg=FG, relief="flat",
                                     highlightthickness=0, selectbackground=ACCENT,
-                                    selectforeground=BG_DARK, font=("Helvetica", 11))
+                                    selectforeground=BG_DARK, font=(self.fam, 11))
         self.user_list.pack(fill="both", expand=True, padx=8, pady=(0, 12))
         for u in self.users:
             self.user_list.insert("end", u)
@@ -199,14 +234,14 @@ class RelaxNasApp:
         right.pack(side="left", fill="both", expand=True)
 
         tk.Label(right, text="DROITS SUR LES DOSSIERS PARTAGÉS",
-                 font=("Helvetica", 12, "bold"), bg=BG, fg=FG, anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+                 font=(self.fam, 12, "bold"), bg=BG, fg=FG, anchor="w").pack(fill="x", padx=16, pady=(14, 4))
         tk.Label(right, text="Coche les droits souhaités, puis « Voir le plan (dry-run) ». Rien n'est modifié.",
-                 font=("Helvetica", 9), bg=BG, fg=FG_DIM, anchor="w").pack(fill="x", padx=16, pady=(0, 10))
+                 font=(self.fam, 9), bg=BG, fg=FG_DIM, anchor="w").pack(fill="x", padx=16, pady=(0, 10))
 
         grid = tk.Frame(right, bg=BG)
         grid.pack(fill="both", expand=True, padx=16)
         for col, title in enumerate(["DOSSIER", "LECTURE", "ÉCRITURE", "CORBEILLE"]):
-            tk.Label(grid, text=title, font=("Helvetica", 9, "bold"),
+            tk.Label(grid, text=title, font=(self.fam, 9, "bold"),
                      bg=BG, fg=ACCENT, anchor="w").grid(row=0, column=col, sticky="w", padx=6, pady=4)
 
         self.share_canvas = tk.Canvas(grid, bg=BG, highlightthickness=0)
@@ -247,7 +282,7 @@ class RelaxNasApp:
         self.lbl_changed.pack(side="left", padx=16, pady=10)
         tk.Button(
             footer, text="Voir le plan (dry-run)", command=self._show_plan,
-            bg=ACCENT, fg=BG_DARK, font=("Helvetica", 10, "bold"),
+            bg=ACCENT, fg=BG_DARK, font=(self.fam, 10, "bold"),
             relief="flat", padx=18, pady=5, cursor="hand2",
         ).pack(side="right", padx=16, pady=10)
         tk.Button(
@@ -311,7 +346,7 @@ class RelaxNasApp:
         win.geometry("640x480")
         tk.Label(
             win, text="DRY-RUN : voici ce qui serait appliqué en v0.3. Rien n'a été modifié.",
-            bg=BG, fg=ACCENT, font=("Helvetica", 10, "bold"),
+            bg=BG, fg=ACCENT, font=(self.fam, 10, "bold"),
         ).pack(fill="x", padx=12, pady=(12, 6))
         text = tk.Text(win, bg=BG_ROW, fg=FG, relief="flat", font=("Courier", 10))
         text.pack(fill="both", expand=True, padx=12, pady=12)
