@@ -150,6 +150,9 @@ class Inventory:
             ("list", {"share_name": names[0]}, "json"),
             ("get", {"share_name": names[0]}, "json"),
             ("load", {"share_name": names[0]}, "json"),
+            ("list", {"name": names[0]}, "json"),
+            ("get", {"name": names[0]}, "json"),
+            ("load", {"name": names[0]}, "json"),
         ]:
             try:
                 data = self.client.call(
@@ -193,6 +196,8 @@ class Inventory:
                 ("get", "abs_path", f"/volume1/{name}", "post"),
                 ("load", "path", f"/volume1/{name}", "post"),
                 ("get", "path", f"/volume1/{name}", "json"),
+                ("get", "abs_path", f"/volume1/{name}", "json"),
+                ("get", "real_path", f"/volume1/{name}", "json"),
             ]:
                 try:
                     acl[name] = self.client.call(

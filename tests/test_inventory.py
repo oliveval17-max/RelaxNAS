@@ -99,7 +99,12 @@ def make_client(**kwargs):
     client = DsmClient(host="192.168.1.6", scheme="https", verify=False)
 
     def fake_request(method, url, **kwargs):
-        params = kwargs.get("params") or kwargs.get("data") or {}
+        params = (
+            kwargs.get("params")
+            or kwargs.get("data")
+            or kwargs.get("json")
+            or {}
+        )
         api = params.get("api", "")
         call_method = params.get("method", "")
         if api == "SYNO.API.Info":
@@ -233,7 +238,7 @@ def test_mid_session_otp_empty_retry_without_provider(tmp_path):
     original = client.session.get
 
     def fake_get(url, **kwargs):
-        params = kwargs.get("params") or {}
+        params = kwargs.get("params") or kwargs.get("json") or {}
         if params.get("api") == "SYNO.Core.User" and params.get("method") == "list":
             if not params.get("_sid"):
                 return FakeResponse({"success": False, "error": {"code": 119}})
