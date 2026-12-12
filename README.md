@@ -52,6 +52,7 @@ python -m pytest tests/ -v
 
 - [x] **v0.1 — Lecteur de configuration** (ce prototype)
 - [ ] v0.2 — Écran à coches : comparaison profil souhaité ↔ config réelle (plan / dry-run)
+- [ ] v0.2 — Assistant de connexion : détection du port (5001/5000/custom), détection de l'état du NAS (configuré / réinitialisé d'après l'erreur 409 « mot de passe à changer »), max 2 tentatives pour respecter l'auto-block
 - [ ] v0.3 — Application du profil : utilisateurs, groupes, dossiers, droits, services
 - [ ] v0.4 — Interface graphique (fenêtre à cases à cocher, type maquettes)
 - [ ] v0.5 — Profils réutilisables (YAML/JSON) pour déployer d'un NAS à l'autre
