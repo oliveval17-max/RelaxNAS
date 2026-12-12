@@ -107,6 +107,16 @@ def make_client(**kwargs):
         )
         api = params.get("api", "")
         call_method = params.get("method", "")
+        via_compound = False
+        if api == "SYNO.Entry.Request":
+            compound = json.loads(params.get("compound", "[]"))
+            if not compound:
+                return FakeResponse({"success": False, "error": {"code": 101}})
+            via_compound = True
+            params = dict(compound[0])
+            params["_sid"] = "test-sid-123"
+            api = params.get("api", "")
+            call_method = params.get("method", "")
         if api == "SYNO.API.Info":
             key = (api, "query")
         elif api == "SYNO.API.Auth":
@@ -125,8 +135,19 @@ def make_client(**kwargs):
                 return FakeResponse({"success": False, "error": {"code": 403}})
             key = (api, call_method)
         if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST:
-            return FakeResponse({"success": False, "error": {"code": 103}})
-        return FakeResponse({"success": True, "data": FAKE_DATA[key]})
+            sub = {"success": False, "error": {"code": 103}}
+        else:
+            sub = {"success": True, "data": FAKE_DATA[key]}
+        if via_compound:
+            result = {"api": api, "method": call_method, "version": 1, "success": sub["success"]}
+            if sub["success"]:
+                result["data"] = sub["data"]
+            else:
+                result["error"] = sub["error"]
+            return FakeResponse(
+                {"success": True, "data": {"has_fail": not sub["success"], "result": [result]}}
+            )
+        return FakeResponse(sub)
 
     def fake_get(url, **kwargs):
         return fake_request("GET", url, **kwargs)
@@ -272,15 +293,15 @@ def test_cli_end_to_end(tmp_path, monkeypatch):
     assert snapshot["dsm_info"]["hostname"] == "nas-maison"
 
 
-def test_share_permission_json_body_is_flat_and_documented(tmp_path):
+def test_share_permission_uses_compound_envelope_first(tmp_path):
     client = make_client()
-    bodies = []
+    elements = []
     original_post = client.session.post
 
     def fake_post(url, **kwargs):
-        body = kwargs.get("json") or {}
-        if body.get("api") == "SYNO.Core.Share.Permission" and body.get("method") == "list":
-            bodies.append(dict(body))
+        data = kwargs.get("data") or {}
+        if data.get("api") == "SYNO.Entry.Request":
+            elements.extend(json.loads(data.get("compound", "[]")))
         return original_post(url, **kwargs)
 
     client.session.post = fake_post
@@ -288,23 +309,24 @@ def test_share_permission_json_body_is_flat_and_documented(tmp_path):
     snapshot = Inventory(client).collect()
 
     assert snapshot["share_permissions"] == {"shares": []}
-    assert bodies, "aucun appel JSON capture"
-    first = bodies[0]
+    assert elements, "aucune enveloppe compound capture"
+    first = elements[0]
+    assert first["api"] == "SYNO.Core.Share.Permission"
+    assert first["method"] == "list"
     assert first["name"] == "home"
     assert first["user_group_type"] == "local_user"
-    assert first["action"] == "find"
     assert "params" not in first
 
 
-def test_acl_json_body_uses_file_path_and_v1(tmp_path):
+def test_acl_uses_compound_envelope_first(tmp_path):
     client = make_client()
-    bodies = []
+    elements = []
     original_post = client.session.post
 
     def fake_post(url, **kwargs):
-        body = kwargs.get("json") or {}
-        if body.get("api") == "SYNO.Core.ACL" and body.get("method") == "get":
-            bodies.append(dict(body))
+        data = kwargs.get("data") or {}
+        if data.get("api") == "SYNO.Entry.Request":
+            elements.extend(json.loads(data.get("compound", "[]")))
         return original_post(url, **kwargs)
 
     client.session.post = fake_post
@@ -312,8 +334,13 @@ def test_acl_json_body_uses_file_path_and_v1(tmp_path):
     snapshot = Inventory(client).collect()
 
     assert snapshot["share_acl"]["home"] == {"acl": []}
-    assert bodies
-    first = bodies[0]
+    elements = [e for e in elements if e.get("api") == "SYNO.Core.ACL"]
+    assert elements
+    first = elements[0]
+    assert first["api"] == "SYNO.Core.ACL"
+    assert first["method"] == "get"
     assert first["version"] == 1
     assert first["file_path"] == "/volume1/home"
     assert "params" not in first
+
+

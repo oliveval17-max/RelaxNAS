@@ -5,6 +5,7 @@ Toutes les méthodes exposées ici sont strictement en lecture.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import requests
@@ -76,7 +77,26 @@ class DsmClient:
 
         try:
             url = self.url_for(api) if self._api_cache else self.base_url
-            if http_method == "post":
+            if http_method == "compound":
+                element = {
+                    "api": api,
+                    "version": version,
+                    "method": method,
+                }
+                element.update(params or {})
+                envelope = {
+                    "api": "SYNO.Entry.Request",
+                    "version": 1,
+                    "method": "request",
+                    "mode": "sequential",
+                    "compound": json.dumps([element]),
+                }
+                if self.sid:
+                    envelope["_sid"] = self.sid
+                response = self.session.post(
+                    self.base_url, data=envelope, verify=self.verify, timeout=self.timeout
+                )
+            elif http_method == "post":
                 response = self.session.post(
                     url, data=payload, verify=self.verify, timeout=self.timeout
                 )
@@ -108,6 +128,16 @@ class DsmClient:
                 f"Réponse inattendue du NAS (HTTP {response.status_code}). "
                 "Vérifie l'adresse et le port."
             ) from exc
+
+        if http_method == "compound" and data.get("success", False):
+            results = (data.get("data") or {}).get("result") or []
+            if results and results[0].get("api") == api:
+                sub = results[0]
+                data = {
+                    "success": bool(sub.get("success", False)),
+                    "error": sub.get("error", {}),
+                    "data": sub.get("data"),
+                }
 
         if not data.get("success", False):
             code = int(data.get("error", {}).get("code", -1))

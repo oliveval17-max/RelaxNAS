@@ -152,6 +152,8 @@ class Inventory:
             "user_group_type": "local_user",
         }
         for method, params, http in [
+            ("list", full_params, "compound"),
+            ("list", {"share_name": names[0]}, "compound"),
             ("list", full_params, "json"),
             ("list", {"share_name": names[0]}, "json"),
             ("list", full_params, "get"),
@@ -198,6 +200,8 @@ class Inventory:
             got = False
             path = f"/volume1/{name}"
             for method, version, params, http in [
+                ("get", 1, {"file_path": path, "type": "all", "include_noname_rules": True}, "compound"),
+                ("get", 1, {"path": path}, "compound"),
                 ("get", 1, {"file_path": path, "type": "all", "include_noname_rules": True}, "json"),
                 ("get", 1, {"path": path}, "json"),
                 ("get", 1, {"abs_path": path}, "json"),
