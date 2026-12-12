@@ -106,7 +106,7 @@ class DsmClient:
 
         if not data.get("success", False):
             code = int(data.get("error", {}).get("code", -1))
-            if code == 403 and self.otp_provider and not params.get("otp_code"):
+            if code == 403 and self.otp_provider and not (params or {}).get("otp_code"):
                 otp = self.otp_provider()
                 retry_params = dict(params or {})
                 retry_params["otp_code"] = otp
