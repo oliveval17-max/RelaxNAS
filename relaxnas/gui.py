@@ -80,7 +80,7 @@ class RelaxNasApp:
         )
         text = "RelaxNAS"
         text_w = title_font.measure(text)
-        text_h = title_font.linespace()
+        text_h = title_font.metrics("linespace")
         margin = 24
         drop = 12
         canvas = tk.Canvas(
