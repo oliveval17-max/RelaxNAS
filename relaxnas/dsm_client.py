@@ -37,7 +37,7 @@ class DsmClient:
         self.timeout = timeout
         self.sid: str | None = None
         self.otp_provider: Any = None
-        self._otp_attempted = False
+        self._otp_attempts = 0
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.session = requests.Session()
         self.session.headers["User-Agent"] = "RelaxNAS/0.1 (read-only inventory)"
@@ -80,6 +80,10 @@ class DsmClient:
                 response = self.session.post(
                     url, data=payload, verify=self.verify, timeout=self.timeout
                 )
+            elif http_method == "json":
+                response = self.session.post(
+                    url, json=payload, verify=self.verify, timeout=self.timeout
+                )
             else:
                 response = self.session.get(
                     url, params=payload, verify=self.verify, timeout=self.timeout
@@ -107,9 +111,9 @@ class DsmClient:
 
         if not data.get("success", False):
             code = int(data.get("error", {}).get("code", -1))
-            if code == 403 and self.otp_provider and not self._otp_attempted:
-                self._otp_attempted = True
-                otp = self.otp_provider()
+            if code == 403 and self._otp_attempts < 2:
+                self._otp_attempts += 1
+                otp = "" if self._otp_attempts == 1 else (self.otp_provider() if self.otp_provider else "")
                 retry_params = dict(params or {})
                 retry_params["otp_code"] = otp
                 return self._call(

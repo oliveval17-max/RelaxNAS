@@ -29,6 +29,7 @@ FAKE_INFO = {
     "SYNO.Core.Terminal": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.Core.Security.AutoBlock": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.FileStation.Info": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.FileStation.List": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.Core.ACL": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
 }
 
@@ -67,6 +68,9 @@ FAKE_DATA = {
     ("SYNO.Core.Share.Permission", "list"): {"shares": []},
     ("SYNO.Core.Share.Permission", "get"): {"shares": []},
     ("SYNO.Core.ACL", "get"): {"acl": []},
+    ("SYNO.FileStation.List", "list_share"): {
+        "shares": [{"name": "Photos", "additional": {"perm": []}}]
+    },
     ("SYNO.Core.FileServ.SMB", "get"): {"enable_samba": True, "smb_min_protocol": 1},
     ("SYNO.Core.FileServ.AFP", "get"): {"enable_afp": False},
     ("SYNO.Core.FileServ.FTP", "get"): {"enable_ftp": False},
@@ -212,7 +216,7 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
     assert list(tmp_path.glob("relaxnas_snapshot_*.json"))
 
 
-def test_mid_session_otp_retry(tmp_path):
+def test_mid_session_otp_retry_with_provider(tmp_path):
     import tests.test_inventory as mod
 
     client = make_client()
@@ -220,6 +224,29 @@ def test_mid_session_otp_retry(tmp_path):
     with patch.object(mod, "FAKE_MID_SESSION_OTP", {("SYNO.Core.User", "list")}):
         client.login("admin_tool", "secret")
         snapshot = Inventory(client).collect()
+    assert len(snapshot["users"]["users"]) == 3
+    assert not any(e["section"] == "users" for e in snapshot["meta"]["errors"])
+
+
+def test_mid_session_otp_empty_retry_without_provider(tmp_path):
+    client = make_client()
+    original = client.session.get
+
+    def fake_get(url, **kwargs):
+        params = kwargs.get("params") or {}
+        if params.get("api") == "SYNO.Core.User" and params.get("method") == "list":
+            if not params.get("_sid"):
+                return FakeResponse({"success": False, "error": {"code": 119}})
+            if params.get("otp_code") is None:
+                return FakeResponse({"success": False, "error": {"code": 403}})
+            return FakeResponse(
+                {"success": True, "data": FAKE_DATA[("SYNO.Core.User", "list")]}
+            )
+        return original(url, **kwargs)
+
+    client.session.get = fake_get
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
     assert len(snapshot["users"]["users"]) == 3
     assert not any(e["section"] == "users" for e in snapshot["meta"]["errors"])
 

@@ -28,6 +28,7 @@ API_NAMES = [
     "SYNO.Core.Terminal",
     "SYNO.Core.Security.AutoBlock",
     "SYNO.FileStation.Info",
+    "SYNO.FileStation.List",
 ]
 
 PREFERRED_VERSIONS = {
@@ -45,6 +46,8 @@ PREFERRED_VERSIONS = {
     "SYNO.Core.Terminal": 2,
     "SYNO.Core.Security.AutoBlock": 2,
     "SYNO.FileStation.Info": 2,
+    "SYNO.FileStation.List": 2,
+    "SYNO.Core.Security.AutoBlock": 2,
 }
 
 SERVICE_ENABLE_KEYS = {
@@ -96,6 +99,7 @@ class Inventory:
         self.sections["shares"] = self.probe("shares", "SYNO.Core.Share", "list") or {}
         self.collect_share_permissions()
         self.collect_share_acl()
+        self.collect_share_permissions_fs()
         self.collect_file_services()
         self.collect_terminal()
         self.collect_autoblock()
@@ -143,6 +147,9 @@ class Inventory:
             ("list", {"share_name": names[0]}, "post"),
             ("get", {"share_name": names[0]}, "post"),
             ("load", {"share_name": names[0]}, "post"),
+            ("list", {"share_name": names[0]}, "json"),
+            ("get", {"share_name": names[0]}, "json"),
+            ("load", {"share_name": names[0]}, "json"),
         ]:
             try:
                 data = self.client.call(
@@ -185,6 +192,7 @@ class Inventory:
                 ("get", "path", f"/volume1/{name}", "post"),
                 ("get", "abs_path", f"/volume1/{name}", "post"),
                 ("load", "path", f"/volume1/{name}", "post"),
+                ("get", "path", f"/volume1/{name}", "json"),
             ]:
                 try:
                     acl[name] = self.client.call(
@@ -206,6 +214,16 @@ class Inventory:
             self.sections["share_acl"] = acl
         if errors and not acl:
             self.note_warning("share_acl", "; ".join(errors))
+
+    def collect_share_permissions_fs(self) -> None:
+        data = self.probe(
+            "share_permissions_fs",
+            "SYNO.FileStation.List",
+            "list_share",
+            params={"additional": '["perm"]'},
+        )
+        if data is not None:
+            self.sections["share_permissions_fs"] = data
 
     def collect_file_services(self) -> None:
         services: dict[str, Any] = {}
