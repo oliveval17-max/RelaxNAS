@@ -7,9 +7,14 @@ import getpass
 import sys
 from pathlib import Path
 
+import urllib3
+
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import Inventory
+
+OTP_REQUIRED_CODE = 403
+OTP_INVALID_CODE = 404
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -48,6 +53,9 @@ def run(args: argparse.Namespace) -> int:
     account = args.user or input("Compte administrateur DSM : ")
     password = getpass.getpass("Mot de passe (non enregistré) : ")
 
+    if args.insecure:
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
     client = DsmClient(
         host=args.host,
         port=args.port,
@@ -59,10 +67,21 @@ def run(args: argparse.Namespace) -> int:
     try:
         client.login(account, password)
     except DsmError as exc:
-        print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
-        return 2
+        if exc.code != OTP_REQUIRED_CODE:
+            print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
+            return 2
+        print("Ce compte a la vérification en 2 étapes (2FA) activée.")
+        otp = input("Code à 6 chiffres de l'application d'authentification : ").strip()
+        try:
+            client.login(account, password, otp_code=otp)
+        except DsmError as retry_exc:
+            if retry_exc.code == OTP_INVALID_CODE:
+                print("[ERREUR] Code 2FA incorrect.", file=sys.stderr)
+            else:
+                print(f"[ERREUR] Connexion : {retry_exc}", file=sys.stderr)
+            return 2
 
-    print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
+    print(f"Connecté à {client.base_url} (2FA validée) — lecture de la configuration (aucune modification)…")
     try:
         snapshot = inventory.collect()
     finally:

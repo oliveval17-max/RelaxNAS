@@ -10,6 +10,7 @@ Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'ou
 - **Aucun accès aux fichiers** : la configuration du NAS est lue, jamais le contenu des dossiers.
 - **Mot de passe** : demandé à la volée, gardé en mémoire, jamais écrit sur disque.
 - **Déconnexion propre** : la session API est fermée à la fin de la lecture.
+- **2FA compatible** : si le compte a la vérification en 2 étapes activée, l'outil demande le code à 6 chiffres à la volée — pas besoin de désactiver la 2FA.
 
 ## Installation
 

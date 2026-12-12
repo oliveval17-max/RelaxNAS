@@ -121,17 +121,20 @@ class DsmClient:
     def has_api(self, api: str) -> bool:
         return api in self._api_cache
 
-    def login(self, account: str, password: str) -> None:
+    def login(self, account: str, password: str, otp_code: str | None = None) -> None:
+        params = {
+            "account": account,
+            "passwd": password,
+            "session": AUTH_SESSION,
+            "format": "sid",
+        }
+        if otp_code:
+            params["otp_code"] = otp_code
         data = self._call(
             "SYNO.API.Auth",
             "login",
             version=6,
-            params={
-                "account": account,
-                "passwd": password,
-                "session": AUTH_SESSION,
-                "format": "sid",
-            },
+            params=params,
         )
         sid = (data or {}).get("sid")
         if not sid:

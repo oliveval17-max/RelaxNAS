@@ -30,6 +30,8 @@ FAKE_INFO = {
     "SYNO.Core.Security.AutoBlock": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
 }
 
+FAKE_OTP_REQUIRED = False
+
 FAKE_DATA = {
     ("SYNO.API.Auth", "login"): {"sid": "test-sid-123"},
     ("SYNO.API.Auth", "logout"): {},
@@ -88,8 +90,13 @@ def make_client(**kwargs):
         if api == "SYNO.API.Info":
             key = (api, "query")
         elif api == "SYNO.API.Auth":
-            if call_method == "login" and params.get("passwd") != "secret":
-                return FakeResponse({"success": False, "error": {"code": 400}})
+            if call_method == "login":
+                if params.get("passwd") != "secret":
+                    return FakeResponse({"success": False, "error": {"code": 400}})
+                if FAKE_OTP_REQUIRED and not params.get("otp_code"):
+                    return FakeResponse({"success": False, "error": {"code": 403}})
+                if params.get("otp_code") not in (None, "123456"):
+                    return FakeResponse({"success": False, "error": {"code": 404}})
             key = (api, call_method)
         else:
             if not params.get("_sid"):
@@ -146,6 +153,21 @@ def test_best_version_caps_at_max():
     assert client.best_version("SYNO.Core.User", 99) == 5
     assert client.best_version("SYNO.API.Auth", 6) == 6
     assert client.best_version("SYNO.Inconnu", 1) is None
+
+
+def test_cli_2fa_flow(tmp_path, monkeypatch):
+    import tests.test_inventory as mod
+
+    monkeypatch.setattr(mod, "FAKE_OTP_REQUIRED", True)
+    monkeypatch.setattr("relaxnas.cli.DsmClient", make_client)
+    monkeypatch.setattr("builtins.input", lambda *a: "123456")
+    monkeypatch.setattr("getpass.getpass", lambda *a: "secret")
+    monkeypatch.chdir(tmp_path)
+
+    args = parse_args(["192.168.1.6", "--insecure", "--user", "admin_tool"])
+    code = run(args)
+    assert code == 0
+    assert list(tmp_path.glob("relaxnas_snapshot_*.json"))
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch):
