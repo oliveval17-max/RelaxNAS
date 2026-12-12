@@ -27,6 +27,8 @@ API_NAMES = [
     "SYNO.Core.FileServ.Home",
     "SYNO.Core.Terminal",
     "SYNO.Core.Security.AutoBlock",
+    "SYNO.FileStation.Info",
+    "SYNO.Core.ACL.GetSet",
 ]
 
 PREFERRED_VERSIONS = {
@@ -43,6 +45,17 @@ PREFERRED_VERSIONS = {
     "SYNO.Core.FileServ.Home": 2,
     "SYNO.Core.Terminal": 2,
     "SYNO.Core.Security.AutoBlock": 2,
+    "SYNO.FileStation.Info": 2,
+    "SYNO.Core.ACL.GetSet": 1,
+}
+
+SERVICE_ENABLE_KEYS = {
+    "smb": ("enable", "enable_samba"),
+    "afp": ("enable", "enable_afp"),
+    "ftp": ("enable", "enable_ftp", "enable_ftps"),
+    "nfs": ("enable", "enable_nfs"),
+    "rsync": ("enable", "enable_rsync"),
+    "user_home": ("enable", "enable_home_service"),
 }
 
 READ_METHODS = ("list", "get", "getinfo", "query")
@@ -74,31 +87,70 @@ class Inventory:
     def collect(self) -> dict[str, Any]:
         self.client.api_info(API_NAMES)
         self.sections["dsm_info"] = self.probe("dsm_info", "SYNO.DSM.Info", "getinfo") or {}
+        self.enrich_hostname()
         self.sections["users"] = self.probe("users", "SYNO.Core.User", "list") or {}
         self.sections["groups"] = self.probe("groups", "SYNO.Core.Group", "list") or {}
         self.sections["shares"] = self.probe("shares", "SYNO.Core.Share", "list") or {}
         self.collect_share_permissions()
+        self.collect_share_acl()
         self.collect_file_services()
         self.collect_terminal()
         self.collect_autoblock()
         return self.build_snapshot()
+
+    def enrich_hostname(self) -> None:
+        info = self.sections.get("dsm_info") or {}
+        if info.get("hostname"):
+            return
+        data = self.probe("dsm_info", "SYNO.FileStation.Info", "getinfo") or {}
+        if data.get("hostname"):
+            info["hostname"] = data["hostname"]
+            info["hostname_source"] = "SYNO.FileStation.Info"
 
     def collect_share_permissions(self) -> None:
         shares = self.sections.get("shares") or {}
         names = [s.get("name") for s in shares.get("shares", []) if s.get("name")]
         if not names:
             return
-        try:
-            version = self.client.best_version("SYNO.Core.Share.Permission", 1)
-            data = self.client.call(
-                "SYNO.Core.Share.Permission",
-                "get",
-                version=version or 1,
-                params={"share_name": names[0]},
-            )
-            self.sections["share_permissions"] = data
-        except DsmError as exc:
-            self.note_error("share_permissions", str(exc))
+        version = self.client.best_version("SYNO.Core.Share.Permission", 1)
+        for method, params in [
+            ("list", {"share_name": names[0]}),
+            ("get", {"share_name": names[0]}),
+        ]:
+            if version is None:
+                break
+            try:
+                data = self.client.call(
+                    "SYNO.Core.Share.Permission", method, version=version, params=params
+                )
+                self.sections["share_permissions"] = data
+                return
+            except DsmError as exc:
+                last_error = str(exc)
+        self.note_error("share_permissions", last_error)
+
+    def collect_share_acl(self) -> None:
+        shares = self.sections.get("shares") or {}
+        names = [s.get("name") for s in shares.get("shares", []) if s.get("name")]
+        if not names or not self.client.has_api("SYNO.Core.ACL.GetSet"):
+            return
+        version = self.client.best_version("SYNO.Core.ACL.GetSet", 1)
+        acl = {}
+        errors = []
+        for name in names:
+            try:
+                acl[name] = self.client.call(
+                    "SYNO.Core.ACL.GetSet",
+                    "get",
+                    version=version or 1,
+                    params={"path": f"/volume1/{name}"},
+                )
+            except DsmError as exc:
+                errors.append(f"{name}: {exc}")
+        if acl:
+            self.sections["share_acl"] = acl
+        if errors and not acl:
+            self.note_error("share_acl", "; ".join(errors))
 
     def collect_file_services(self) -> None:
         services: dict[str, Any] = {}

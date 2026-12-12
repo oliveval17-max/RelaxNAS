@@ -28,6 +28,8 @@ FAKE_INFO = {
     "SYNO.Core.FileServ.Home": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.Core.Terminal": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.Core.Security.AutoBlock": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.FileStation.Info": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.ACL.GetSet": {"path": "entry.cgi", "maxVersion": 1, "minVersion": 1},
 }
 
 FAKE_OTP_REQUIRED = False
@@ -38,9 +40,12 @@ FAKE_DATA = {
     ("SYNO.API.Info", "query"): FAKE_INFO,
     ("SYNO.DSM.Info", "getinfo"): {
         "model": "DS416play",
-        "version_string": "DSM 7.2.1-69057 Update 5",
-        "hostname": "nas-maison",
+        "version_string": "DSM 7.2.2-72806 Update 11",
         "ram": 8192,
+    },
+    ("SYNO.FileStation.Info", "getinfo"): {
+        "hostname": "nas-maison",
+        "model": "DS416play",
     },
     ("SYNO.Core.User", "list"): {
         "users": [
@@ -59,11 +64,13 @@ FAKE_DATA = {
             {"name": "Sauvegardes", "enable_recycle_bin": True},
         ]
     },
+    ("SYNO.Core.Share.Permission", "list"): {"shares": []},
     ("SYNO.Core.Share.Permission", "get"): {"shares": []},
-    ("SYNO.Core.FileServ.SMB", "get"): {"enable": True, "smb_min_version": "SMB2"},
-    ("SYNO.Core.FileServ.AFP", "get"): {"enable": False},
-    ("SYNO.Core.FileServ.FTP", "get"): {"enable": False},
-    ("SYNO.Core.FileServ.NFS", "get"): {"enable": False},
+    ("SYNO.Core.ACL.GetSet", "get"): {"acl": []},
+    ("SYNO.Core.FileServ.SMB", "get"): {"enable_samba": True, "smb_min_protocol": 1},
+    ("SYNO.Core.FileServ.AFP", "get"): {"enable_afp": False},
+    ("SYNO.Core.FileServ.FTP", "get"): {"enable_ftp": False},
+    ("SYNO.Core.FileServ.NFS", "get"): {"enable_nfs": False},
     ("SYNO.Core.FileServ.Rsync", "get"): {"enable": True},
     ("SYNO.Core.FileServ.Home", "get"): {"enable": True},
     ("SYNO.Core.Terminal", "get"): {"enable_ssh": True, "enable_telnet": False},
@@ -78,6 +85,9 @@ class FakeResponse:
 
     def json(self):
         return self._payload
+
+
+FAKE_METHOD_BLOCKLIST = set()
 
 
 def make_client(**kwargs):
@@ -102,7 +112,7 @@ def make_client(**kwargs):
             if not params.get("_sid"):
                 return FakeResponse({"success": False, "error": {"code": 119}})
             key = (api, call_method)
-        if key not in FAKE_DATA:
+        if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST:
             return FakeResponse({"success": False, "error": {"code": 103}})
         return FakeResponse({"success": True, "data": FAKE_DATA[key]})
 
@@ -123,11 +133,38 @@ def test_inventory_collects_all_sections(tmp_path):
     snapshot = Inventory(client).collect()
 
     assert snapshot["dsm_info"]["model"] == "DS416play"
+    assert snapshot["dsm_info"]["hostname"] == "nas-maison"
+    assert snapshot["dsm_info"]["hostname_source"] == "SYNO.FileStation.Info"
     assert snapshot["meta"]["errors"] == []
     assert len(snapshot["users"]["users"]) == 3
     assert len(snapshot["shares"]["shares"]) == 3
-    assert snapshot["services"]["smb"]["enable"] is True
+    assert snapshot["services"]["smb"]["enable_samba"] is True
     assert snapshot["terminal"]["enable_ssh"] is True
+
+
+def test_share_permission_falls_back_to_get(tmp_path):
+    import tests.test_inventory as mod
+
+    client = make_client()
+    with patch.object(mod, "FAKE_METHOD_BLOCKLIST", {("SYNO.Core.Share.Permission", "list")}):
+        client.login("admin_tool", "secret")
+        snapshot = Inventory(client).collect()
+    assert snapshot["share_permissions"] == {"shares": []}
+    assert not any(e["section"] == "share_permissions" for e in snapshot["meta"]["errors"])
+
+
+def test_share_permission_notes_error_when_all_methods_fail(tmp_path):
+    import tests.test_inventory as mod
+
+    client = make_client()
+    blocked = {
+        ("SYNO.Core.Share.Permission", "list"),
+        ("SYNO.Core.Share.Permission", "get"),
+    }
+    with patch.object(mod, "FAKE_METHOD_BLOCKLIST", blocked):
+        client.login("admin_tool", "secret")
+        snapshot = Inventory(client).collect()
+    assert any(e["section"] == "share_permissions" for e in snapshot["meta"]["errors"])
 
 
 def test_inventory_tolerates_missing_api(tmp_path):

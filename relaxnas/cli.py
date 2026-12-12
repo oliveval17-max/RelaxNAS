@@ -11,7 +11,7 @@ import urllib3
 
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
-from .inventory import Inventory
+from .inventory import SERVICE_ENABLE_KEYS, Inventory
 
 OTP_REQUIRED_CODE = 403
 OTP_INVALID_CODE = 404
@@ -120,7 +120,8 @@ def print_summary(snapshot: dict) -> None:
     services = snapshot.get("services", {}) or {}
     enabled = []
     for key, block in services.items():
-        if isinstance(block, dict) and block.get("enable"):
+        candidates = SERVICE_ENABLE_KEYS.get(key, ("enable",))
+        if isinstance(block, dict) and any(block.get(k) for k in candidates):
             enabled.append(key)
     print(f"Services activés : {', '.join(enabled) if enabled else 'aucun détecté'}")
 
