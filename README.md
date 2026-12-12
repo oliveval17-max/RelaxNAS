@@ -32,6 +32,17 @@ Le mot de passe administrateur est demandé après le lancement.
 
 À la fin, l'outil affiche un résumé à l'écran et enregistre un fichier `relaxnas_snapshot_<host>_<date>.json`.
 
+### Interface graphique (v0.2, alpha)
+
+```bash
+python -m relaxnas --gui
+```
+
+Fenêtre à cases à cocher : connexion au NAS, matrice des droits (dossiers ×
+utilisateurs, lecture/écriture), puis plan **dry-run** des différences.
+Aucune modification du NAS : l'application du profil arrivera en v0.3, après
+récapitulatif validé.
+
 ## L'instantané JSON
 
 Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec corbeille), permissions, services de fichiers, SSH/telnet, auto-block.
@@ -50,12 +61,11 @@ python -m pytest tests/ -v
 
 ## Feuille de route
 
-- [x] **v0.1 — Lecteur de configuration** (ce prototype)
-- [ ] v0.2 — Écran à coches : comparaison profil souhaité ↔ config réelle (plan / dry-run)
+- [x] **v0.1 — Lecteur de configuration** : inventaire complet (utilisateurs, groupes, dossiers, droits via enveloppe compound, services, SSH, auto-block) + export JSON horodaté
+- [ ] v0.2 — Interface graphique à coches (Tkinter, style maquettes) : connexion, matrice des droits dossiers × utilisateurs, plan/dry-run — **en cours** (alpha : `python -m relaxnas --gui`)
 - [ ] v0.2 — Assistant de connexion : détection du port (5001/5000/custom), détection de l'état du NAS (configuré / réinitialisé d'après l'erreur 409 « mot de passe à changer »), max 2 tentatives pour respecter l'auto-block
-- [ ] v0.3 — Application du profil : utilisateurs, groupes, dossiers, droits, services
-- [ ] v0.4 — Interface graphique (fenêtre à cases à cocher, type maquettes)
-- [ ] v0.5 — Profils réutilisables (YAML/JSON) pour déployer d'un NAS à l'autre
+- [ ] v0.3 — Application du profil : utilisateurs, groupes, dossiers, droits, services (après récapitulatif validé)
+- [ ] v0.4 — Profils réutilisables (YAML/JSON) pour déployer d'un NAS à l'autre
 
 Cibles : DS416play (DSM 7.2.1), DS415+ (DSM 7.1.1), DS214 (DSM 7.1.1, club nautique).
 

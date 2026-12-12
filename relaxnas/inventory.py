@@ -132,7 +132,28 @@ class Inventory:
     def note_attempt(self, detail: str) -> None:
         self.diagnostics.append(detail)
 
+    @staticmethod
+    def _share_perm_params(method: str, name: str) -> dict[str, Any]:
+        if method == "list":
+            return {
+                "name": name,
+                "offset": 0,
+                "limit": 1000,
+                "action": "find",
+                "substr": "",
+                "is_unite_permission": False,
+                "with_inherit": False,
+                "user_group_type": "local_user",
+            }
+        return {"share_name": name}
+
     def collect_share_permissions(self) -> None:
+        """Droits de TOUS les dossiers partagés.
+
+        Phase 1 : trouver une recette (méthode × verbe) qui marche sur le
+        premier dossier. Phase 2 : rejouer la recette sur tous les autres.
+        Un dossier en échec donne un avertissement et n'interrompt rien.
+        """
         shares = self.sections.get("shares") or {}
         names = [s.get("name") for s in shares.get("shares", []) if s.get("name")]
         if not names:
@@ -141,30 +162,20 @@ class Inventory:
         if version is None:
             self.note_warning("share_permissions", "API SYNO.Core.Share.Permission non disponible")
             return
-        full_params = {
-            "name": names[0],
-            "offset": 0,
-            "limit": 1000,
-            "action": "find",
-            "substr": "",
-            "is_unite_permission": False,
-            "with_inherit": False,
-            "user_group_type": "local_user",
-        }
-        for method, params, http in [
-            ("list", full_params, "compound"),
-            ("list", {"share_name": names[0]}, "compound"),
-            ("list", full_params, "json"),
-            ("list", {"share_name": names[0]}, "json"),
-            ("list", full_params, "get"),
-            ("list", {"share_name": names[0]}, "get"),
-            ("list", full_params, "post"),
-            ("get", {"share_name": names[0]}, "json"),
-            ("get", {"name": names[0]}, "json"),
-            ("load", {"name": names[0]}, "json"),
-            ("get", {"share_name": names[0]}, "get"),
-            ("load", {"share_name": names[0]}, "get"),
+
+        recipe: tuple[str, str] | None = None
+        last_error = "aucune tentative"
+        for method, http in [
+            ("list", "compound"),
+            ("list", "json"),
+            ("list", "get"),
+            ("list", "post"),
+            ("get", "json"),
+            ("load", "json"),
+            ("get", "get"),
+            ("load", "get"),
         ]:
+            params = self._share_perm_params(method, names[0])
             try:
                 data = self.client.call(
                     "SYNO.Core.Share.Permission",
@@ -173,17 +184,58 @@ class Inventory:
                     params=params,
                     http_method=http,
                 )
-                self.sections["share_permissions"] = data
+                recipe = (method, http)
                 self.note_attempt(
-                    f"SYNO.Core.Share.Permission.{method} [{http}] {params} : OK"
+                    f"SYNO.Core.Share.Permission.{method} [{http}] {names[0]} : OK"
                 )
-                return
+                break
             except DsmError as exc:
                 self.note_attempt(
-                    f"SYNO.Core.Share.Permission.{method} [{http}] {params} : {exc}"
+                    f"SYNO.Core.Share.Permission.{method} [{http}] {names[0]} : {exc}"
                 )
                 last_error = str(exc)
-        self.note_error("share_permissions", last_error)
+        if recipe is None:
+            self.note_error("share_permissions", last_error)
+            return
+
+        result: dict[str, Any] = {}
+        for name in names:
+            try:
+                data = self.client.call(
+                    "SYNO.Core.Share.Permission",
+                    recipe[0],
+                    version=version,
+                    params=self._share_perm_params(recipe[0], name),
+                    http_method=recipe[1],
+                )
+                result[name] = data
+            except DsmError as exc:
+                self.note_attempt(
+                    f"SYNO.Core.Share.Permission.{recipe[0]} [{recipe[1]}] {name} : {exc}"
+                )
+                self.note_warning("share_permissions", f"{name} : {exc}")
+        if result:
+            self.sections["share_permissions"] = result
+            self.build_share_rights()
+
+    def build_share_rights(self) -> None:
+        """Normalise share_permissions en matrice {dossier: {utilisateur: "rw"|"r"|""}}."""
+        matrix: dict[str, dict[str, str]] = {}
+        for share, data in (self.sections.get("share_permissions") or {}).items():
+            users: dict[str, str] = {}
+            for item in (data or {}).get("items", []) or []:
+                name = item.get("name")
+                if not name:
+                    continue
+                if item.get("is_writable"):
+                    users[name] = "rw"
+                elif item.get("is_readonly"):
+                    users[name] = "r"
+                else:
+                    users[name] = ""
+            matrix[share] = users
+        if matrix:
+            self.sections["share_rights"] = matrix
 
     def collect_share_acl(self) -> None:
         shares = self.sections.get("shares") or {}
