@@ -71,6 +71,33 @@ class RelaxNasApp:
 
         self._screen_connexion(host, port, user, insecure)
 
+    def _draw_title(self, parent: tk.Misc) -> None:
+        """Titre « RelaxNAS » : les pieds du X sont prolongés en deux traits
+        de soulignement — l'un sous « Relax » (vers la gauche), l'autre
+        sous « NAS » (vers la droite)."""
+        title_font = tkfont.Font(
+            family=self.font_title[0], size=self.font_title[1], weight="bold"
+        )
+        text = "RelaxNAS"
+        text_w = title_font.measure(text)
+        text_h = title_font.linespace()
+        margin = 24
+        drop = 12
+        canvas = tk.Canvas(
+            parent, width=text_w + 2 * margin, height=text_h + drop,
+            bg=BG, highlightthickness=0,
+        )
+        canvas.pack()
+        canvas.create_text(margin, 0, text=text, font=title_font, fill=ACCENT, anchor="nw")
+
+        # centre horizontal de la lettre X dans le texte
+        center_x = margin + title_font.measure("Rela") + title_font.measure("X") / 2
+        foot = title_font.measure("X") * 0.3
+        y = text_h + 2
+        # jambes prolongées : légère montée vers l'extérieur
+        canvas.create_line(center_x - foot, y, margin - 2, y - 5, fill=ACCENT, width=2)
+        canvas.create_line(center_x + foot, y, margin + text_w + 2, y - 5, fill=ACCENT, width=2)
+
     @staticmethod
     def _fonts(root: tk.Tk) -> tuple[str, str]:
         body = _pick_family(root, ["Ubuntu", "Free Sans", "DejaVu Sans", "Noto Sans"])
@@ -91,10 +118,7 @@ class RelaxNasApp:
         # titre + sous-titre dans le même bloc : alignement parfaitement identique
         head = tk.Frame(frame, bg=BG)
         head.pack()
-        tk.Label(
-            head, text="RelaxNAS", font=self.font_title,
-            bg=BG, fg=ACCENT,
-        ).pack()
+        self._draw_title(head)
         tk.Label(
             head,
             text="Lecture de la configuration — aucune modification du NAS",
