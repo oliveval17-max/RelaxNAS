@@ -1,0 +1,164 @@
+"""Tests hors NAS : simule les réponses de entry.cgi.
+
+Exécution : python -m pytest tests/ -v
+"""
+
+import json
+from unittest.mock import patch
+
+import pytest
+
+from relaxnas.cli import parse_args, run
+from relaxnas.dsm_client import DsmClient, DsmError
+from relaxnas.inventory import Inventory
+
+
+FAKE_INFO = {
+    "SYNO.API.Auth": {"path": "entry.cgi", "maxVersion": 7, "minVersion": 1},
+    "SYNO.DSM.Info": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.User": {"path": "entry.cgi", "maxVersion": 5, "minVersion": 1},
+    "SYNO.Core.Group": {"path": "entry.cgi", "maxVersion": 3, "minVersion": 1},
+    "SYNO.Core.Share": {"path": "entry.cgi", "maxVersion": 1, "minVersion": 1},
+    "SYNO.Core.Share.Permission": {"path": "entry.cgi", "maxVersion": 1, "minVersion": 1},
+    "SYNO.Core.FileServ.SMB": {"path": "entry.cgi", "maxVersion": 3, "minVersion": 1},
+    "SYNO.Core.FileServ.AFP": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.FileServ.FTP": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.FileServ.NFS": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.FileServ.Rsync": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.FileServ.Home": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.Terminal": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+    "SYNO.Core.Security.AutoBlock": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
+}
+
+FAKE_DATA = {
+    ("SYNO.API.Auth", "login"): {"sid": "test-sid-123"},
+    ("SYNO.API.Auth", "logout"): {},
+    ("SYNO.API.Info", "query"): FAKE_INFO,
+    ("SYNO.DSM.Info", "getinfo"): {
+        "model": "DS416play",
+        "version_string": "DSM 7.2.1-69057 Update 5",
+        "hostname": "nas-maison",
+        "ram": 8192,
+    },
+    ("SYNO.Core.User", "list"): {
+        "users": [
+            {"name": "admin_tool", "expired": False},
+            {"name": "pierre", "expired": False},
+            {"name": "ancien_compte", "expired": True},
+        ]
+    },
+    ("SYNO.Core.Group", "list"): {
+        "groups": [{"name": "administrators"}, {"name": "users"}, {"name": "famille"}]
+    },
+    ("SYNO.Core.Share", "list"): {
+        "shares": [
+            {"name": "home", "enable_recycle_bin": False},
+            {"name": "Photos", "enable_recycle_bin": True},
+            {"name": "Sauvegardes", "enable_recycle_bin": True},
+        ]
+    },
+    ("SYNO.Core.Share.Permission", "get"): {"shares": []},
+    ("SYNO.Core.FileServ.SMB", "get"): {"enable": True, "smb_min_version": "SMB2"},
+    ("SYNO.Core.FileServ.AFP", "get"): {"enable": False},
+    ("SYNO.Core.FileServ.FTP", "get"): {"enable": False},
+    ("SYNO.Core.FileServ.NFS", "get"): {"enable": False},
+    ("SYNO.Core.FileServ.Rsync", "get"): {"enable": True},
+    ("SYNO.Core.FileServ.Home", "get"): {"enable": True},
+    ("SYNO.Core.Terminal", "get"): {"enable_ssh": True, "enable_telnet": False},
+    ("SYNO.Core.Security.AutoBlock", "get"): {"enable": True, "attempts": 5},
+}
+
+
+class FakeResponse:
+    def __init__(self, payload, status_code=200):
+        self._payload = payload
+        self.status_code = status_code
+
+    def json(self):
+        return self._payload
+
+
+def make_client(**kwargs):
+    client = DsmClient(host="192.168.1.6", scheme="https", verify=False)
+
+    def fake_request(method, url, **kwargs):
+        params = kwargs.get("params") or kwargs.get("data") or {}
+        api = params.get("api", "")
+        call_method = params.get("method", "")
+        if api == "SYNO.API.Info":
+            key = (api, "query")
+        elif api == "SYNO.API.Auth":
+            if call_method == "login" and params.get("passwd") != "secret":
+                return FakeResponse({"success": False, "error": {"code": 400}})
+            key = (api, call_method)
+        else:
+            if not params.get("_sid"):
+                return FakeResponse({"success": False, "error": {"code": 119}})
+            key = (api, call_method)
+        if key not in FAKE_DATA:
+            return FakeResponse({"success": False, "error": {"code": 103}})
+        return FakeResponse({"success": True, "data": FAKE_DATA[key]})
+
+    def fake_get(url, **kwargs):
+        return fake_request("GET", url, **kwargs)
+
+    def fake_post(url, **kwargs):
+        return fake_request("POST", url, **kwargs)
+
+    client.session.get = fake_get
+    client.session.post = fake_post
+    return client
+
+
+def test_inventory_collects_all_sections(tmp_path):
+    client = make_client()
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
+
+    assert snapshot["dsm_info"]["model"] == "DS416play"
+    assert snapshot["meta"]["errors"] == []
+    assert len(snapshot["users"]["users"]) == 3
+    assert len(snapshot["shares"]["shares"]) == 3
+    assert snapshot["services"]["smb"]["enable"] is True
+    assert snapshot["terminal"]["enable_ssh"] is True
+
+
+def test_inventory_tolerates_missing_api(tmp_path):
+    data = {k: v for k, v in FAKE_DATA.items() if k[0] != "SYNO.Core.Share"}
+    info = {k: v for k, v in FAKE_INFO.items() if k != "SYNO.Core.Share"}
+    client = make_client()
+    with patch.dict(FAKE_INFO, info, clear=True), patch.dict(FAKE_DATA, data, clear=True):
+        client.login("admin_tool", "secret")
+        snapshot = Inventory(client).collect()
+    assert snapshot["shares"] == {}
+    assert any(e["section"] == "shares" for e in snapshot["meta"]["errors"])
+
+
+def test_wrong_password_raises():
+    client = make_client()
+    with pytest.raises(DsmError):
+        client.login("admin_tool", "mauvais_mdp")
+
+
+def test_best_version_caps_at_max():
+    client = make_client()
+    client.api_info(["SYNO.Core.User"])
+    assert client.best_version("SYNO.Core.User", 99) == 5
+    assert client.best_version("SYNO.API.Auth", 6) == 6
+    assert client.best_version("SYNO.Inconnu", 1) is None
+
+
+def test_cli_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.setattr("relaxnas.cli.DsmClient", make_client)
+    monkeypatch.setattr("getpass.getpass", lambda *a: "secret")
+    monkeypatch.chdir(tmp_path)
+
+    args = parse_args(["192.168.1.6", "--insecure", "--user", "admin_tool"])
+    code = run(args)
+    assert code == 0
+
+    files = list(tmp_path.glob("relaxnas_snapshot_*.json"))
+    assert len(files) == 1
+    snapshot = json.loads(files[0].read_text(encoding="utf-8"))
+    assert snapshot["meta"]["host"] == "192.168.1.6"
+    assert snapshot["dsm_info"]["hostname"] == "nas-maison"

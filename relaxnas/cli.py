@@ -1,0 +1,120 @@
+"""Point d'entrée : python -m relaxnas"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import sys
+from pathlib import Path
+
+from .dsm_client import DsmClient, DsmError
+from .export import save_snapshot
+from .inventory import Inventory
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="relaxnas",
+        description=(
+            "RelaxNAS : inventaire en lecture seule de la configuration "
+            "d'un NAS Synology (DSM 7.x). Ne modifie rien sur le NAS."
+        ),
+    )
+    parser.add_argument("host", help="Adresse du NAS (ex. 192.168.1.6)")
+    parser.add_argument(
+        "--scheme",
+        choices=("https", "http"),
+        default="https",
+        help="Protocole (défaut : https)",
+    )
+    parser.add_argument("--port", type=int, default=None, help="Port (défaut : 5001 https / 5000 http)")
+    parser.add_argument("--user", "-u", default=None, help="Nom du compte administrateur")
+    parser.add_argument(
+        "--insecure",
+        action="store_true",
+        help="Accepte le certificat HTTPS auto-signé du NAS",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        type=Path,
+        default=Path("."),
+        help="Dossier de l'instantané JSON (défaut : dossier courant)",
+    )
+    return parser.parse_args(argv)
+
+
+def run(args: argparse.Namespace) -> int:
+    account = args.user or input("Compte administrateur DSM : ")
+    password = getpass.getpass("Mot de passe (non enregistré) : ")
+
+    client = DsmClient(
+        host=args.host,
+        port=args.port,
+        scheme=args.scheme,
+        verify=not args.insecure,
+    )
+    inventory = Inventory(client)
+
+    try:
+        client.login(account, password)
+    except DsmError as exc:
+        print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
+        return 2
+
+    print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
+    try:
+        snapshot = inventory.collect()
+    finally:
+        client.logout()
+
+    path = save_snapshot(snapshot, args.output)
+    print_summary(snapshot)
+    print(f"\nInstantané enregistré : {path.resolve()}")
+    return 0
+
+
+def print_summary(snapshot: dict) -> None:
+    info = snapshot.get("dsm_info", {}) or {}
+    print("\n=== Résumé ===")
+    print(f"Modèle          : {info.get('model', 'inconnu')}")
+    print(f"Version DSM     : {info.get('version_string', info.get('version', 'inconnu'))}")
+    print(f"Nom du NAS      : {info.get('hostname', 'inconnu')}")
+
+    users = (snapshot.get("users", {}) or {}).get("users", []) or []
+    groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
+    shares = (snapshot.get("shares", {}) or {}).get("shares", []) or []
+    print(f"Utilisateurs    : {len(users)}")
+    for user in users:
+        name = user.get("name", "?")
+        expired = " [désactivé]" if user.get("expired") else ""
+        print(f"  - {name}{expired}")
+    print(f"Groupes         : {len(groups)}")
+    for group in groups:
+        print(f"  - {group.get('name', '?')}")
+    print(f"Dossiers partagés : {len(shares)}")
+    for share in shares:
+        name = share.get("name", "?")
+        recycle = " (corbeille)" if share.get("enable_recycle_bin") else ""
+        print(f"  - {name}{recycle}")
+
+    services = snapshot.get("services", {}) or {}
+    enabled = []
+    for key, block in services.items():
+        if isinstance(block, dict) and block.get("enable"):
+            enabled.append(key)
+    print(f"Services activés : {', '.join(enabled) if enabled else 'aucun détecté'}")
+
+    errors = (snapshot.get("meta", {}) or {}).get("errors", []) or []
+    if errors:
+        print(f"\nSections incomplètes ({len(errors)}) — voir meta.errors dans le JSON :")
+        for err in errors:
+            print(f"  - {err['section']} : {err['error']}")
+
+
+def main() -> int:
+    return run(parse_args())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
