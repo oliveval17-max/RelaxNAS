@@ -72,9 +72,9 @@ class RelaxNasApp:
         self._screen_connexion(host, port, user, insecure)
 
     def _draw_title(self, parent: tk.Misc) -> None:
-        """Titre « RelaxNAS » : les pieds du X sont prolongés en deux traits
-        de soulignement — l'un sous « Relax » (vers la gauche), l'autre
-        sous « NAS » (vers la droite)."""
+        """Titre « RelaxNAS » : la police du mot est inchangée, seule la
+        lettre X est redessinée à la main — ses deux traits croisés sont
+        prolongés au-delà de leurs extrémités normales."""
         title_font = tkfont.Font(
             family=self.font_title[0], size=self.font_title[1], weight="bold"
         )
@@ -82,21 +82,29 @@ class RelaxNasApp:
         text_w = title_font.measure(text)
         text_h = title_font.metrics("linespace")
         margin = 24
-        drop = 12
         canvas = tk.Canvas(
-            parent, width=text_w + 2 * margin, height=text_h + drop,
+            parent, width=text_w + 2 * margin, height=text_h + 6,
             bg=BG, highlightthickness=0,
         )
         canvas.pack()
-        canvas.create_text(margin, 0, text=text, font=title_font, fill=ACCENT, anchor="nw")
 
-        # centre horizontal de la lettre X dans le texte
-        center_x = margin + title_font.measure("Rela") + title_font.measure("X") / 2
-        foot = title_font.measure("X") * 0.3
-        y = text_h + 2
-        # jambes prolongées : légère montée vers l'extérieur
-        canvas.create_line(center_x - foot, y, margin - 2, y - 5, fill=ACCENT, width=2)
-        canvas.create_line(center_x + foot, y, margin + text_w + 2, y - 5, fill=ACCENT, width=2)
+        before = title_font.measure("Rela")      # largeur de « Relax » moins le X
+        x_w = title_font.measure("X")            # espace réservé au X
+        ascent = title_font.metrics("ascent")
+        descent = title_font.metrics("descent")
+        baseline = text_h - descent
+        top = baseline - int(ascent * 0.72)       # haut approximatif des capitales
+
+        # « Relax » sans le X, puis « NAS » : le X est dessiné entre les deux
+        canvas.create_text(margin, 0, text="Rela", font=title_font, fill=ACCENT, anchor="nw")
+        canvas.create_text(margin + before + x_w, 0, text="NAS", font=title_font, fill=ACCENT, anchor="nw")
+
+        x0 = margin + before          # bord gauche de l'espace du X
+        x1 = margin + before + x_w    # bord droit
+        overshoot = max(4, x_w // 5)  # prolongement des traits au-delà du X
+        stroke = max(3, self.font_title[1] // 11)
+        canvas.create_line(x0 - overshoot, top, x1 + overshoot, baseline, fill=ACCENT, width=stroke)
+        canvas.create_line(x1 + overshoot, top, x0 - overshoot, baseline, fill=ACCENT, width=stroke)
 
     @staticmethod
     def _fonts(root: tk.Tk) -> tuple[str, str]:
