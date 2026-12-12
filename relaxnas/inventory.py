@@ -136,23 +136,30 @@ class Inventory:
         if version is None:
             self.note_warning("share_permissions", "API SYNO.Core.Share.Permission non disponible")
             return
-        for method, params in [
-            ("list", {"share_name": names[0]}),
-            ("get", {"share_name": names[0]}),
-            ("load", {"share_name": names[0]}),
+        for method, params, http in [
+            ("list", {"share_name": names[0]}, "get"),
+            ("get", {"share_name": names[0]}, "get"),
+            ("load", {"share_name": names[0]}, "get"),
+            ("list", {"share_name": names[0]}, "post"),
+            ("get", {"share_name": names[0]}, "post"),
+            ("load", {"share_name": names[0]}, "post"),
         ]:
             try:
                 data = self.client.call(
-                    "SYNO.Core.Share.Permission", method, version=version, params=params
+                    "SYNO.Core.Share.Permission",
+                    method,
+                    version=version,
+                    params=params,
+                    http_method=http,
                 )
                 self.sections["share_permissions"] = data
                 self.note_attempt(
-                    f"SYNO.Core.Share.Permission.{method} {params} : OK"
+                    f"SYNO.Core.Share.Permission.{method} [{http}] {params} : OK"
                 )
                 return
             except DsmError as exc:
                 self.note_attempt(
-                    f"SYNO.Core.Share.Permission.{method} {params} : {exc}"
+                    f"SYNO.Core.Share.Permission.{method} [{http}] {params} : {exc}"
                 )
                 last_error = str(exc)
         self.note_error("share_permissions", last_error)
@@ -171,20 +178,27 @@ class Inventory:
         errors = []
         for name in names:
             got = False
-            for method, param_key, path in [
-                ("get", "path", f"/volume1/{name}"),
-                ("get", "abs_path", f"/volume1/{name}"),
-                ("load", "path", f"/volume1/{name}"),
+            for method, param_key, path, http in [
+                ("get", "path", f"/volume1/{name}", "get"),
+                ("get", "abs_path", f"/volume1/{name}", "get"),
+                ("load", "path", f"/volume1/{name}", "get"),
+                ("get", "path", f"/volume1/{name}", "post"),
+                ("get", "abs_path", f"/volume1/{name}", "post"),
+                ("load", "path", f"/volume1/{name}", "post"),
             ]:
                 try:
                     acl[name] = self.client.call(
-                        acl_api, method, version=version or 1, params={param_key: path}
+                        acl_api,
+                        method,
+                        version=version or 1,
+                        params={param_key: path},
+                        http_method=http,
                     )
-                    self.note_attempt(f"{acl_api}.{method}({param_key}={path}) : OK")
+                    self.note_attempt(f"{acl_api}.{method} [{http}] ({param_key}={path}) : OK")
                     got = True
                     break
                 except DsmError as exc:
-                    self.note_attempt(f"{acl_api}.{method}({param_key}={path}) : {exc}")
+                    self.note_attempt(f"{acl_api}.{method} [{http}] ({param_key}={path}) : {exc}")
                     last_error = str(exc)
             if not got:
                 errors.append(f"{name}: {last_error}")

@@ -62,6 +62,7 @@ def run(args: argparse.Namespace) -> int:
         scheme=args.scheme,
         verify=not args.insecure,
     )
+    client.otp_provider = lambda: input("Code 2FA demandé en cours de session : ").strip()
     inventory = Inventory(client)
 
     try:
@@ -81,7 +82,7 @@ def run(args: argparse.Namespace) -> int:
                 print(f"[ERREUR] Connexion : {retry_exc}", file=sys.stderr)
             return 2
 
-    print(f"Connecté à {client.base_url} (2FA validée) — lecture de la configuration (aucune modification)…")
+    print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
     try:
         snapshot = inventory.collect()
     finally:

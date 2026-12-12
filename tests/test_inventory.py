@@ -88,6 +88,7 @@ class FakeResponse:
 
 
 FAKE_METHOD_BLOCKLIST = set()
+FAKE_MID_SESSION_OTP = set()
 
 
 def make_client(**kwargs):
@@ -111,6 +112,8 @@ def make_client(**kwargs):
         else:
             if not params.get("_sid"):
                 return FakeResponse({"success": False, "error": {"code": 119}})
+            if (api, call_method) in FAKE_MID_SESSION_OTP and not params.get("otp_code"):
+                return FakeResponse({"success": False, "error": {"code": 403}})
             key = (api, call_method)
         if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST:
             return FakeResponse({"success": False, "error": {"code": 103}})
@@ -207,6 +210,18 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
     code = run(args)
     assert code == 0
     assert list(tmp_path.glob("relaxnas_snapshot_*.json"))
+
+
+def test_mid_session_otp_retry(tmp_path):
+    import tests.test_inventory as mod
+
+    client = make_client()
+    client.otp_provider = lambda: "654321"
+    with patch.object(mod, "FAKE_MID_SESSION_OTP", {("SYNO.Core.User", "list")}):
+        client.login("admin_tool", "secret")
+        snapshot = Inventory(client).collect()
+    assert len(snapshot["users"]["users"]) == 3
+    assert not any(e["section"] == "users" for e in snapshot["meta"]["errors"])
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch):

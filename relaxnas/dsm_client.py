@@ -36,6 +36,7 @@ class DsmClient:
         self.verify = verify
         self.timeout = timeout
         self.sid: str | None = None
+        self.otp_provider: Any = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.session = requests.Session()
         self.session.headers["User-Agent"] = "RelaxNAS/0.1 (read-only inventory)"
@@ -105,11 +106,25 @@ class DsmClient:
 
         if not data.get("success", False):
             code = int(data.get("error", {}).get("code", -1))
+            if code == 403 and self.otp_provider and not params.get("otp_code"):
+                otp = self.otp_provider()
+                retry_params = dict(params or {})
+                retry_params["otp_code"] = otp
+                return self._call(
+                    api, method, version=version, params=retry_params, http_method=http_method
+                )
             raise DsmError(friendly_error(code), code=code)
         return data.get("data")
 
-    def call(self, api: str, method: str, version: int, params: dict[str, Any] | None = None) -> Any:
-        return self._call(api, method, version=version, params=params)
+    def call(
+        self,
+        api: str,
+        method: str,
+        version: int,
+        params: dict[str, Any] | None = None,
+        http_method: str = "get",
+    ) -> Any:
+        return self._call(api, method, version=version, params=params, http_method=http_method)
 
     def api_info(self, names: list[str]) -> dict[str, Any]:
         names_param = ",".join(names)
