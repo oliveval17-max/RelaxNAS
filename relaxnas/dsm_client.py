@@ -44,6 +44,16 @@ class DsmClient:
     def base_url(self) -> str:
         return f"{self.scheme}://{self.host}:{self.port}/webapi/entry.cgi"
 
+    def url_for(self, api: str) -> str:
+        path = (self._api_cache.get(api) or {}).get("path", "entry.cgi")
+        if path.startswith("webapi/"):
+            path = path[len("webapi/"):]
+        return f"{self.scheme}://{self.host}:{self.port}/webapi/{path}"
+
+    @property
+    def api_catalog(self) -> dict[str, Any]:
+        return dict(self._api_cache)
+
     def _call(
         self,
         api: str,
@@ -63,13 +73,14 @@ class DsmClient:
             payload.update(params)
 
         try:
+            url = self.url_for(api) if self._api_cache else self.base_url
             if http_method == "post":
                 response = self.session.post(
-                    self.base_url, data=payload, verify=self.verify, timeout=self.timeout
+                    url, data=payload, verify=self.verify, timeout=self.timeout
                 )
             else:
                 response = self.session.get(
-                    self.base_url, params=payload, verify=self.verify, timeout=self.timeout
+                    url, params=payload, verify=self.verify, timeout=self.timeout
                 )
         except requests.exceptions.SSLError as exc:
             raise DsmError(

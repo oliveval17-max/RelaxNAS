@@ -125,11 +125,17 @@ def print_summary(snapshot: dict) -> None:
             enabled.append(key)
     print(f"Services activés : {', '.join(enabled) if enabled else 'aucun détecté'}")
 
-    errors = (snapshot.get("meta", {}) or {}).get("errors", []) or []
+    meta = snapshot.get("meta", {}) or {}
+    errors = meta.get("errors", []) or []
     if errors:
         print(f"\nSections incomplètes ({len(errors)}) — voir meta.errors dans le JSON :")
         for err in errors:
             print(f"  - {err['section']} : {err['error']}")
+    warnings = meta.get("warnings", []) or []
+    if warnings:
+        print(f"Sections non disponibles ({len(warnings)}) — voir meta.warnings dans le JSON :")
+        for warn in warnings:
+            print(f"  - {warn['section']} : {warn['error']}")
 
 
 def main() -> int:

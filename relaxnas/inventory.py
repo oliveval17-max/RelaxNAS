@@ -65,14 +65,18 @@ class Inventory:
     def __init__(self, client: DsmClient):
         self.client = client
         self.errors: list[dict[str, str]] = []
+        self.warnings: list[dict[str, str]] = []
         self.sections: dict[str, Any] = {}
 
     def note_error(self, section: str, detail: str) -> None:
         self.errors.append({"section": section, "error": detail})
 
+    def note_warning(self, section: str, detail: str) -> None:
+        self.warnings.append({"section": section, "error": detail})
+
     def probe(self, section: str, api: str, method: str, params: dict | None = None) -> Any:
         if not self.client.has_api(api):
-            self.note_error(section, f"API {api} absente de ce DSM")
+            self.note_warning(section, f"API {api} non disponible sur ce DSM")
             return None
         version = self.client.best_version(api, PREFERRED_VERSIONS.get(api, 1))
         if version is None:
@@ -102,10 +106,24 @@ class Inventory:
         info = self.sections.get("dsm_info") or {}
         if info.get("hostname"):
             return
-        data = self.probe("dsm_info", "SYNO.FileStation.Info", "getinfo") or {}
-        if data.get("hostname"):
-            info["hostname"] = data["hostname"]
-            info["hostname_source"] = "SYNO.FileStation.Info"
+        attempts = [
+            ("SYNO.FileStation.Info", "getinfo", 2, {}),
+            ("SYNO.FileStation.Info", "getinfo", 1, {}),
+            ("SYNO.FileStation.Info", "get", 1, {}),
+        ]
+        last_error = "aucune tentative"
+        for api, method, version, params in attempts:
+            if not self.client.has_api(api):
+                continue
+            try:
+                data = self.client.call(api, method, version=version, params=params) or {}
+                if data.get("hostname"):
+                    info["hostname"] = data["hostname"]
+                    info["hostname_source"] = f"{api}.{method} v{version}"
+                    return
+            except DsmError as exc:
+                last_error = str(exc)
+        self.note_warning("dsm_info", f"hostname indisponible ({last_error})")
 
     def collect_share_permissions(self) -> None:
         shares = self.sections.get("shares") or {}
@@ -150,7 +168,7 @@ class Inventory:
         if acl:
             self.sections["share_acl"] = acl
         if errors and not acl:
-            self.note_error("share_acl", "; ".join(errors))
+            self.note_warning("share_acl", "; ".join(errors))
 
     def collect_file_services(self) -> None:
         services: dict[str, Any] = {}
@@ -179,10 +197,12 @@ class Inventory:
         snapshot = dict(self.sections)
         snapshot["meta"] = {
             "tool": "RelaxNAS",
-            "version": "0.1.0",
+            "version": "0.1.2",
             "host": self.client.host,
             "url": self.client.base_url,
             "read_only_methods": list(READ_METHODS),
             "errors": self.errors,
+            "warnings": self.warnings,
+            "api_catalog": self.client.api_catalog,
         }
         return snapshot

@@ -134,7 +134,7 @@ def test_inventory_collects_all_sections(tmp_path):
 
     assert snapshot["dsm_info"]["model"] == "DS416play"
     assert snapshot["dsm_info"]["hostname"] == "nas-maison"
-    assert snapshot["dsm_info"]["hostname_source"] == "SYNO.FileStation.Info"
+    assert snapshot["dsm_info"]["hostname_source"] == "SYNO.FileStation.Info.getinfo v2"
     assert snapshot["meta"]["errors"] == []
     assert len(snapshot["users"]["users"]) == 3
     assert len(snapshot["shares"]["shares"]) == 3
@@ -175,7 +175,8 @@ def test_inventory_tolerates_missing_api(tmp_path):
         client.login("admin_tool", "secret")
         snapshot = Inventory(client).collect()
     assert snapshot["shares"] == {}
-    assert any(e["section"] == "shares" for e in snapshot["meta"]["errors"])
+    assert any(w["section"] == "shares" for w in snapshot["meta"]["warnings"])
+    assert snapshot["meta"]["api_catalog"]["SYNO.Core.User"]["maxVersion"] == 5
 
 
 def test_wrong_password_raises():
