@@ -1,0 +1,147 @@
+"""Point d'entrée : python -m relaxnas"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import sys
+from pathlib import Path
+
+import urllib3
+
+from .dsm_client import DsmClient, DsmError
+from .export import save_snapshot
+from .inventory import SERVICE_ENABLE_KEYS, Inventory
+
+OTP_REQUIRED_CODE = 403
+OTP_INVALID_CODE = 404
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="relaxnas",
+        description=(
+            "RelaxNAS : inventaire en lecture seule de la configuration "
+            "d'un NAS Synology (DSM 7.x). Ne modifie rien sur le NAS."
+        ),
+    )
+    parser.add_argument("host", help="Adresse du NAS (ex. 192.168.1.6)")
+    parser.add_argument(
+        "--scheme",
+        choices=("https", "http"),
+        default="https",
+        help="Protocole (défaut : https)",
+    )
+    parser.add_argument("--port", type=int, default=None, help="Port (défaut : 5001 https / 5000 http)")
+    parser.add_argument("--user", "-u", default=None, help="Nom du compte administrateur")
+    parser.add_argument(
+        "--insecure",
+        action="store_true",
+        help="Accepte le certificat HTTPS auto-signé du NAS",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        type=Path,
+        default=Path("."),
+        help="Dossier de l'instantané JSON (défaut : dossier courant)",
+    )
+    return parser.parse_args(argv)
+
+
+def run(args: argparse.Namespace) -> int:
+    account = args.user or input("Compte administrateur DSM : ")
+    password = getpass.getpass("Mot de passe (non enregistré) : ")
+
+    if args.insecure:
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    client = DsmClient(
+        host=args.host,
+        port=args.port,
+        scheme=args.scheme,
+        verify=not args.insecure,
+    )
+    client.otp_provider = lambda: input("Code 2FA demandé en cours de session : ").strip()
+    inventory = Inventory(client)
+
+    try:
+        client.login(account, password)
+    except DsmError as exc:
+        if exc.code != OTP_REQUIRED_CODE:
+            print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
+            return 2
+        print("Ce compte a la vérification en 2 étapes (2FA) activée.")
+        otp = input("Code à 6 chiffres de l'application d'authentification : ").strip()
+        try:
+            client.login(account, password, otp_code=otp)
+        except DsmError as retry_exc:
+            if retry_exc.code == OTP_INVALID_CODE:
+                print("[ERREUR] Code 2FA incorrect.", file=sys.stderr)
+            else:
+                print(f"[ERREUR] Connexion : {retry_exc}", file=sys.stderr)
+            return 2
+
+    print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
+    try:
+        snapshot = inventory.collect()
+    finally:
+        client.logout()
+
+    path = save_snapshot(snapshot, args.output)
+    print_summary(snapshot)
+    print(f"\nInstantané enregistré : {path.resolve()}")
+    return 0
+
+
+def print_summary(snapshot: dict) -> None:
+    info = snapshot.get("dsm_info", {}) or {}
+    print("\n=== Résumé ===")
+    print(f"Modèle          : {info.get('model', 'inconnu')}")
+    print(f"Version DSM     : {info.get('version_string', info.get('version', 'inconnu'))}")
+    print(f"Nom du NAS      : {info.get('hostname', 'inconnu')}")
+
+    users = (snapshot.get("users", {}) or {}).get("users", []) or []
+    groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
+    shares = (snapshot.get("shares", {}) or {}).get("shares", []) or []
+    print(f"Utilisateurs    : {len(users)}")
+    for user in users:
+        name = user.get("name", "?")
+        expired = " [désactivé]" if user.get("expired") else ""
+        print(f"  - {name}{expired}")
+    print(f"Groupes         : {len(groups)}")
+    for group in groups:
+        print(f"  - {group.get('name', '?')}")
+    print(f"Dossiers partagés : {len(shares)}")
+    for share in shares:
+        name = share.get("name", "?")
+        recycle = " (corbeille)" if share.get("enable_recycle_bin") else ""
+        print(f"  - {name}{recycle}")
+
+    services = snapshot.get("services", {}) or {}
+    enabled = []
+    for key, block in services.items():
+        candidates = SERVICE_ENABLE_KEYS.get(key, ("enable",))
+        if isinstance(block, dict) and any(block.get(k) for k in candidates):
+            enabled.append(key)
+    print(f"Services activés : {', '.join(enabled) if enabled else 'aucun détecté'}")
+
+    meta = snapshot.get("meta", {}) or {}
+    errors = meta.get("errors", []) or []
+    if errors:
+        print(f"\nSections incomplètes ({len(errors)}) — voir meta.errors dans le JSON :")
+        for err in errors:
+            print(f"  - {err['section']} : {err['error']}")
+    warnings = meta.get("warnings", []) or []
+    if warnings:
+        print(f"Sections non disponibles ({len(warnings)}) — voir meta.warnings dans le JSON :")
+        for warn in warnings:
+            print(f"  - {warn['section']} : {warn['error']}")
+
+
+def main() -> int:
+    return run(parse_args())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

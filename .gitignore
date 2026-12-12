@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+relaxnas_snapshot_*.json
+.venv/
