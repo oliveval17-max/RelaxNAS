@@ -29,7 +29,7 @@ FAKE_INFO = {
     "SYNO.Core.Terminal": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.Core.Security.AutoBlock": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
     "SYNO.FileStation.Info": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
-    "SYNO.Core.ACL.GetSet": {"path": "entry.cgi", "maxVersion": 1, "minVersion": 1},
+    "SYNO.Core.ACL": {"path": "entry.cgi", "maxVersion": 2, "minVersion": 1},
 }
 
 FAKE_OTP_REQUIRED = False
@@ -66,7 +66,7 @@ FAKE_DATA = {
     },
     ("SYNO.Core.Share.Permission", "list"): {"shares": []},
     ("SYNO.Core.Share.Permission", "get"): {"shares": []},
-    ("SYNO.Core.ACL.GetSet", "get"): {"acl": []},
+    ("SYNO.Core.ACL", "get"): {"acl": []},
     ("SYNO.Core.FileServ.SMB", "get"): {"enable_samba": True, "smb_min_protocol": 1},
     ("SYNO.Core.FileServ.AFP", "get"): {"enable_afp": False},
     ("SYNO.Core.FileServ.FTP", "get"): {"enable_ftp": False},
@@ -151,6 +151,7 @@ def test_share_permission_falls_back_to_get(tmp_path):
         snapshot = Inventory(client).collect()
     assert snapshot["share_permissions"] == {"shares": []}
     assert not any(e["section"] == "share_permissions" for e in snapshot["meta"]["errors"])
+    assert any("SYNO.Core.Share.Permission.list" in d for d in snapshot["meta"]["diagnostics"])
 
 
 def test_share_permission_notes_error_when_all_methods_fail(tmp_path):

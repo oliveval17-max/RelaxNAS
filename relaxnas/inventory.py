@@ -28,7 +28,6 @@ API_NAMES = [
     "SYNO.Core.Terminal",
     "SYNO.Core.Security.AutoBlock",
     "SYNO.FileStation.Info",
-    "SYNO.Core.ACL.GetSet",
 ]
 
 PREFERRED_VERSIONS = {
@@ -36,7 +35,7 @@ PREFERRED_VERSIONS = {
     "SYNO.Core.Group": 3,
     "SYNO.Core.Share": 1,
     "SYNO.Core.Share.Permission": 1,
-    "SYNO.Core.ACL": 1,
+    "SYNO.Core.ACL": 2,
     "SYNO.Core.FileServ.SMB": 3,
     "SYNO.Core.FileServ.AFP": 2,
     "SYNO.Core.FileServ.FTP": 2,
@@ -46,7 +45,6 @@ PREFERRED_VERSIONS = {
     "SYNO.Core.Terminal": 2,
     "SYNO.Core.Security.AutoBlock": 2,
     "SYNO.FileStation.Info": 2,
-    "SYNO.Core.ACL.GetSet": 1,
 }
 
 SERVICE_ENABLE_KEYS = {
@@ -66,6 +64,7 @@ class Inventory:
         self.client = client
         self.errors: list[dict[str, str]] = []
         self.warnings: list[dict[str, str]] = []
+        self.diagnostics: list[str] = []
         self.sections: dict[str, Any] = {}
 
     def note_error(self, section: str, detail: str) -> None:
@@ -125,46 +124,70 @@ class Inventory:
                 last_error = str(exc)
         self.note_warning("dsm_info", f"hostname indisponible ({last_error})")
 
+    def note_attempt(self, detail: str) -> None:
+        self.diagnostics.append(detail)
+
     def collect_share_permissions(self) -> None:
         shares = self.sections.get("shares") or {}
         names = [s.get("name") for s in shares.get("shares", []) if s.get("name")]
         if not names:
             return
         version = self.client.best_version("SYNO.Core.Share.Permission", 1)
+        if version is None:
+            self.note_warning("share_permissions", "API SYNO.Core.Share.Permission non disponible")
+            return
         for method, params in [
             ("list", {"share_name": names[0]}),
             ("get", {"share_name": names[0]}),
+            ("load", {"share_name": names[0]}),
         ]:
-            if version is None:
-                break
             try:
                 data = self.client.call(
                     "SYNO.Core.Share.Permission", method, version=version, params=params
                 )
                 self.sections["share_permissions"] = data
+                self.note_attempt(
+                    f"SYNO.Core.Share.Permission.{method} {params} : OK"
+                )
                 return
             except DsmError as exc:
+                self.note_attempt(
+                    f"SYNO.Core.Share.Permission.{method} {params} : {exc}"
+                )
                 last_error = str(exc)
         self.note_error("share_permissions", last_error)
 
     def collect_share_acl(self) -> None:
         shares = self.sections.get("shares") or {}
         names = [s.get("name") for s in shares.get("shares", []) if s.get("name")]
-        if not names or not self.client.has_api("SYNO.Core.ACL.GetSet"):
+        if not names:
             return
-        version = self.client.best_version("SYNO.Core.ACL.GetSet", 1)
+        acl_api = next((k for k in self.client.api_catalog if "ACL" in k), None)
+        if not acl_api:
+            self.note_warning("share_acl", "aucune API ACL dans le catalogue")
+            return
+        version = self.client.best_version(acl_api, 2)
         acl = {}
         errors = []
         for name in names:
-            try:
-                acl[name] = self.client.call(
-                    "SYNO.Core.ACL.GetSet",
-                    "get",
-                    version=version or 1,
-                    params={"path": f"/volume1/{name}"},
-                )
-            except DsmError as exc:
-                errors.append(f"{name}: {exc}")
+            got = False
+            for method, param_key, path in [
+                ("get", "path", f"/volume1/{name}"),
+                ("get", "abs_path", f"/volume1/{name}"),
+                ("load", "path", f"/volume1/{name}"),
+            ]:
+                try:
+                    acl[name] = self.client.call(
+                        acl_api, method, version=version or 1, params={param_key: path}
+                    )
+                    self.note_attempt(f"{acl_api}.{method}({param_key}={path}) : OK")
+                    got = True
+                    break
+                except DsmError as exc:
+                    self.note_attempt(f"{acl_api}.{method}({param_key}={path}) : {exc}")
+                    last_error = str(exc)
+            if not got:
+                errors.append(f"{name}: {last_error}")
         if acl:
             self.sections["share_acl"] = acl
         if errors and not acl:
@@ -203,6 +226,7 @@ class Inventory:
             "read_only_methods": list(READ_METHODS),
             "errors": self.errors,
             "warnings": self.warnings,
+            "diagnostics": self.diagnostics,
             "api_catalog": self.client.api_catalog,
         }
         return snapshot
