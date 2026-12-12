@@ -155,6 +155,7 @@ class DsmClient:
             "passwd": password,
             "session": AUTH_SESSION,
             "format": "sid",
+            "device_name": "RelaxNAS",
         }
         if otp_code:
             params["otp_code"] = otp_code
