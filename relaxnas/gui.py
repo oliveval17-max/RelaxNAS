@@ -24,7 +24,7 @@ from .planner import build_plan, count_changes
 BG = "#150a20"        # fond de fenêtre
 BG_DARK = "#1e1032"   # bandeaux, panneau latéral, pied de page
 BG_ROW = "#2b0f5d"    # lignes alternées
-FIELD_BG = "#2b0f5d"  # fond des champs de saisie
+FIELD_BG = "#1d0f2f"  # fond des champs de saisie (discrètement plus clair que BG)
 FIELD_BORDER = "#f62f03"
 ACCENT = "#f62f03"    # titre, boutons, accents
 FG = "#f5f6fa"        # texte principal (blanc)
@@ -88,15 +88,18 @@ class RelaxNasApp:
         frame = tk.Frame(self.container, bg=BG)
         frame.pack(expand=True)
 
+        # titre + sous-titre dans le même bloc : alignement parfaitement identique
+        head = tk.Frame(frame, bg=BG)
+        head.pack()
         tk.Label(
-            frame, text="RelaxNAS", font=self.font_title,
+            head, text="RelaxNAS", font=self.font_title,
             bg=BG, fg=ACCENT,
-        ).pack(pady=(30, 4))
+        ).pack()
         tk.Label(
-            frame,
+            head,
             text="Lecture de la configuration — aucune modification du NAS",
-            font=(self.fam, 10), bg=BG, fg=FG_DIM,
-        ).pack(pady=(0, 24))
+            font=(self.fam, 10), bg=BG, fg=FG,
+        ).pack()
 
         form = tk.Frame(frame, bg=BG)
         form.pack()
@@ -106,7 +109,7 @@ class RelaxNasApp:
                      font=(self.fam, 10)).grid(row=row_idx, column=0, sticky="w", padx=(0, 12), pady=5)
             entry = tk.Entry(
                 form, show=show, bg=FIELD_BG, fg=FG, insertbackground=FG,
-                relief="flat", width=28, highlightthickness=1,
+                relief="flat", width=28, highlightthickness=2,
                 highlightbackground=FIELD_BORDER, highlightcolor=FIELD_BORDER,
                 font=(self.fam, 10),
             )
@@ -122,15 +125,18 @@ class RelaxNasApp:
 
         self.var_https = tk.BooleanVar(value=True)
         self.var_insecure = tk.BooleanVar(value=bool(insecure))
-        # encart centré par rapport au formulaire (colonne 0+1)
-        opts = tk.Frame(form, bg=BG)
-        opts.grid(row=4, column=0, columnspan=2, pady=(12, 0))
-        tk.Checkbutton(opts, text="HTTPS", variable=self.var_https, bg=BG, fg=FG,
-                       activebackground=BG, selectcolor=FIELD_BG,
-                       font=(self.fam, 10)).pack(side="left", padx=(0, 16))
+        # encart des cases à cocher : traité comme un champ (fond discret + liseré orange), centré
+        opts = tk.Frame(
+            form, bg=FIELD_BG, highlightthickness=2,
+            highlightbackground=FIELD_BORDER, highlightcolor=FIELD_BORDER,
+        )
+        opts.grid(row=4, column=0, columnspan=2, pady=(12, 0), ipadx=10, ipady=6)
+        tk.Checkbutton(opts, text="HTTPS", variable=self.var_https, bg=FIELD_BG, fg=FG,
+                       activebackground=FIELD_BG, selectcolor=BG,
+                       font=(self.fam, 10), highlightthickness=0).pack(side="left", padx=(0, 16))
         tk.Checkbutton(opts, text="Certificat auto-signé (--insecure)", variable=self.var_insecure,
-                       bg=BG, fg=FG, activebackground=BG, selectcolor=FIELD_BG,
-                       font=(self.fam, 10)).pack(side="left")
+                       bg=FIELD_BG, fg=FG, activebackground=FIELD_BG, selectcolor=BG,
+                       font=(self.fam, 10), highlightthickness=0).pack(side="left")
 
         btn = tk.Button(
             frame, text="Lire le NAS", command=self._connect,
