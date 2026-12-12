@@ -270,3 +270,50 @@ def test_cli_end_to_end(tmp_path, monkeypatch):
     snapshot = json.loads(files[0].read_text(encoding="utf-8"))
     assert snapshot["meta"]["host"] == "192.168.1.6"
     assert snapshot["dsm_info"]["hostname"] == "nas-maison"
+
+
+def test_share_permission_json_body_is_flat_and_documented(tmp_path):
+    client = make_client()
+    bodies = []
+    original_post = client.session.post
+
+    def fake_post(url, **kwargs):
+        body = kwargs.get("json") or {}
+        if body.get("api") == "SYNO.Core.Share.Permission" and body.get("method") == "list":
+            bodies.append(dict(body))
+        return original_post(url, **kwargs)
+
+    client.session.post = fake_post
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
+
+    assert snapshot["share_permissions"] == {"shares": []}
+    assert bodies, "aucun appel JSON capture"
+    first = bodies[0]
+    assert first["name"] == "home"
+    assert first["user_group_type"] == "local_user"
+    assert first["action"] == "find"
+    assert "params" not in first
+
+
+def test_acl_json_body_uses_file_path_and_v1(tmp_path):
+    client = make_client()
+    bodies = []
+    original_post = client.session.post
+
+    def fake_post(url, **kwargs):
+        body = kwargs.get("json") or {}
+        if body.get("api") == "SYNO.Core.ACL" and body.get("method") == "get":
+            bodies.append(dict(body))
+        return original_post(url, **kwargs)
+
+    client.session.post = fake_post
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
+
+    assert snapshot["share_acl"]["home"] == {"acl": []}
+    assert bodies
+    first = bodies[0]
+    assert first["version"] == 1
+    assert first["file_path"] == "/volume1/home"
+    assert "params" not in first

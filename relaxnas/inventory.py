@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import __version__
 from .dsm_client import DsmClient, DsmError
 
 API_NAMES = [
@@ -140,19 +141,27 @@ class Inventory:
         if version is None:
             self.note_warning("share_permissions", "API SYNO.Core.Share.Permission non disponible")
             return
+        full_params = {
+            "name": names[0],
+            "offset": 0,
+            "limit": 1000,
+            "action": "find",
+            "substr": "",
+            "is_unite_permission": False,
+            "with_inherit": False,
+            "user_group_type": "local_user",
+        }
         for method, params, http in [
-            ("list", {"share_name": names[0]}, "get"),
-            ("get", {"share_name": names[0]}, "get"),
-            ("load", {"share_name": names[0]}, "get"),
-            ("list", {"share_name": names[0]}, "post"),
-            ("get", {"share_name": names[0]}, "post"),
-            ("load", {"share_name": names[0]}, "post"),
+            ("list", full_params, "json"),
             ("list", {"share_name": names[0]}, "json"),
+            ("list", full_params, "get"),
+            ("list", {"share_name": names[0]}, "get"),
+            ("list", full_params, "post"),
             ("get", {"share_name": names[0]}, "json"),
-            ("load", {"share_name": names[0]}, "json"),
-            ("list", {"name": names[0]}, "json"),
             ("get", {"name": names[0]}, "json"),
             ("load", {"name": names[0]}, "json"),
+            ("get", {"share_name": names[0]}, "get"),
+            ("load", {"share_name": names[0]}, "get"),
         ]:
             try:
                 data = self.client.call(
@@ -183,35 +192,34 @@ class Inventory:
         if not acl_api:
             self.note_warning("share_acl", "aucune API ACL dans le catalogue")
             return
-        version = self.client.best_version(acl_api, 2)
         acl = {}
         errors = []
         for name in names:
             got = False
-            for method, param_key, path, http in [
-                ("get", "path", f"/volume1/{name}", "get"),
-                ("get", "abs_path", f"/volume1/{name}", "get"),
-                ("load", "path", f"/volume1/{name}", "get"),
-                ("get", "path", f"/volume1/{name}", "post"),
-                ("get", "abs_path", f"/volume1/{name}", "post"),
-                ("load", "path", f"/volume1/{name}", "post"),
-                ("get", "path", f"/volume1/{name}", "json"),
-                ("get", "abs_path", f"/volume1/{name}", "json"),
-                ("get", "real_path", f"/volume1/{name}", "json"),
+            path = f"/volume1/{name}"
+            for method, version, params, http in [
+                ("get", 1, {"file_path": path, "type": "all", "include_noname_rules": True}, "json"),
+                ("get", 1, {"path": path}, "json"),
+                ("get", 1, {"abs_path": path}, "json"),
+                ("get", 2, {"file_path": path, "type": "all", "include_noname_rules": True}, "json"),
+                ("get", 1, {"file_path": path, "type": "all", "include_noname_rules": True}, "get"),
+                ("get", 1, {"path": path}, "get"),
+                ("get", 1, {"file_path": path, "type": "all", "include_noname_rules": True}, "post"),
+                ("load", 1, {"file_path": path}, "json"),
             ]:
                 try:
                     acl[name] = self.client.call(
                         acl_api,
                         method,
-                        version=version or 1,
-                        params={param_key: path},
+                        version=version,
+                        params=params,
                         http_method=http,
                     )
-                    self.note_attempt(f"{acl_api}.{method} [{http}] ({param_key}={path}) : OK")
+                    self.note_attempt(f"{acl_api}.{method} [v{version} {http}] ({params}) : OK")
                     got = True
                     break
                 except DsmError as exc:
-                    self.note_attempt(f"{acl_api}.{method} [{http}] ({param_key}={path}) : {exc}")
+                    self.note_attempt(f"{acl_api}.{method} [v{version} {http}] ({params}) : {exc}")
                     last_error = str(exc)
             if not got:
                 errors.append(f"{name}: {last_error}")
@@ -257,7 +265,7 @@ class Inventory:
         snapshot = dict(self.sections)
         snapshot["meta"] = {
             "tool": "RelaxNAS",
-            "version": "0.1.2",
+            "version": __version__,
             "host": self.client.host,
             "url": self.client.base_url,
             "read_only_methods": list(READ_METHODS),

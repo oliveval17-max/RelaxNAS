@@ -81,16 +81,8 @@ class DsmClient:
                     url, data=payload, verify=self.verify, timeout=self.timeout
                 )
             elif http_method == "json":
-                body = {
-                    "api": api,
-                    "version": version,
-                    "method": method,
-                    "params": params or {},
-                }
-                if self.sid:
-                    body["_sid"] = self.sid
                 response = self.session.post(
-                    url, json=body, verify=self.verify, timeout=self.timeout
+                    url, json=payload, verify=self.verify, timeout=self.timeout
                 )
             else:
                 response = self.session.get(
