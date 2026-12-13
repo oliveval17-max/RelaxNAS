@@ -81,16 +81,18 @@ class RelaxNasApp:
         text = "RelaxNAS"
         text_h = title_font.metrics("linespace")
         margin = 20
+
+        before = title_font.measure("Rela")      # largeur de « Relax » moins le X
+        x_w = title_font.measure("X")            # espace réservé au X
+        word_w = before + x_w + title_font.measure("NAS")  # largeur réelle du mot dessiné
+        text_w = word_w
+
         canvas = tk.Canvas(
             parent, width=text_w + 2 * margin, height=text_h + 12,
             bg=BG, highlightthickness=0,
         )
         canvas.pack()
 
-        before = title_font.measure("Rela")      # largeur de « Relax » moins le X
-        x_w = title_font.measure("X")            # espace réservé au X
-        word_w = before + x_w + title_font.measure("NAS")  # largeur réelle du mot dessiné
-        text_w = word_w
         ascent = title_font.metrics("ascent")
         descent = title_font.metrics("descent")
         baseline = text_h - descent
