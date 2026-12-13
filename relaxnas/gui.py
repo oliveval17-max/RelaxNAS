@@ -79,17 +79,18 @@ class RelaxNasApp:
             family=self.font_title[0], size=self.font_title[1], weight="bold"
         )
         text = "RelaxNAS"
-        text_w = title_font.measure(text)
         text_h = title_font.metrics("linespace")
-        margin = 24
+        margin = 20
         canvas = tk.Canvas(
-            parent, width=text_w + 2 * margin, height=text_h + 10,
+            parent, width=text_w + 2 * margin, height=text_h + 12,
             bg=BG, highlightthickness=0,
         )
         canvas.pack()
 
         before = title_font.measure("Rela")      # largeur de « Relax » moins le X
         x_w = title_font.measure("X")            # espace réservé au X
+        word_w = before + x_w + title_font.measure("NAS")  # largeur réelle du mot dessiné
+        text_w = word_w
         ascent = title_font.metrics("ascent")
         descent = title_font.metrics("descent")
         baseline = text_h - descent
@@ -101,17 +102,17 @@ class RelaxNasApp:
 
         x0 = margin + before          # bord gauche de l'espace du X
         x1 = margin + before + x_w    # bord droit
-        # le X est étiré : ses diagonales débordent un peu de l'espace de la
-        # lettre, vers le « a » et le « N », sans dépasser en hauteur
-        extension = max(3, int(x_w * 0.22))
-        stroke = max(2, self.font_title[1] // 14)  # fin et subtil
+        # X épais (version « capture 2 ») : diagonales dans la hauteur des
+        # lettres, débordant légèrement de l'espace de la lettre
+        extension = max(4, x_w // 5)
+        stroke = max(3, self.font_title[1] // 11)
         canvas.create_line(x0 - extension, top, x1 + extension, baseline, fill=ACCENT, width=stroke)
         canvas.create_line(x1 + extension, top, x0 - extension, baseline, fill=ACCENT, width=stroke)
 
-        # soulignement droit sous tout le mot
-        y_underline = text_h + 2
-        canvas.create_line(margin, y_underline, margin + text_w, y_underline,
-                           fill=ACCENT, width=2)
+        # soulignement droit, épais, exactement sous le mot dessiné
+        y_underline = text_h + 4
+        canvas.create_line(margin, y_underline, margin + word_w, y_underline,
+                           fill=ACCENT, width=3)
 
     @staticmethod
     def _fonts(root: tk.Tk) -> tuple[str, str]:
