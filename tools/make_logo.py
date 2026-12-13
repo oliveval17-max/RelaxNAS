@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 TEXT = "RelaxNAS"
 ORANGE = (246, 47, 3, 255)      # #f62f03
-LIGHT = (255, 138, 110, 255)    # liseré clair haut-gauche
+LIGHT = (255, 186, 160, 255)    # liseré clair haut-gauche
 DARK = (94, 16, 6, 255)         # extrusion 3D
 SCALE = 2
 DEPTH = 5 * SCALE
@@ -38,6 +38,8 @@ def main() -> None:
         alpha = 255 - int(90 * i / DEPTH)
         d.text((x + i, y + i), TEXT, font=font, fill=(*DARK[:3], alpha))
 
+    # liseré clair accentué : deux passes décalées de 2 px (à l'échelle)
+    d.text((x - 2 * SCALE, y - 2 * SCALE), TEXT, font=font, fill=LIGHT)
     d.text((x - SCALE, y - SCALE), TEXT, font=font, fill=LIGHT)
     d.text((x, y), TEXT, font=font, fill=ORANGE)
 
