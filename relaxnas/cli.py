@@ -25,7 +25,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "d'un NAS Synology (DSM 7.x). Ne modifie rien sur le NAS."
         ),
     )
-    parser.add_argument("host", help="Adresse du NAS (ex. 192.168.1.6)")
+    parser.add_argument(
+        "host",
+        nargs="?",
+        default=None,
+        help="Adresse du NAS (ex. 192.168.1.6) — optionnel avec --gui",
+    )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="Ouvre l'interface graphique (écran à coches, dry-run)",
+    )
     parser.add_argument(
         "--scheme",
         choices=("https", "http"),
@@ -50,6 +60,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.gui:
+        from .gui import run_gui
+
+        run_gui(host=args.host, port=args.port, user=args.user, insecure=args.insecure)
+        return 0
+
     account = args.user or input("Compte administrateur DSM : ")
     password = getpass.getpass("Mot de passe (non enregistré) : ")
 

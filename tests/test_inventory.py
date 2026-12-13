@@ -65,8 +65,20 @@ FAKE_DATA = {
             {"name": "Sauvegardes", "enable_recycle_bin": True},
         ]
     },
-    ("SYNO.Core.Share.Permission", "list"): {"shares": []},
-    ("SYNO.Core.Share.Permission", "get"): {"shares": []},
+    ("SYNO.Core.Share.Permission", "list"): {
+        "items": [
+            {"name": "admin_tool", "is_admin": True, "is_writable": False, "is_readonly": False},
+            {"name": "pierre", "is_admin": False, "is_writable": True, "is_readonly": False},
+            {"name": "ancien_compte", "is_admin": False, "is_writable": False, "is_readonly": True},
+        ],
+        "total": 3,
+    },
+    ("SYNO.Core.Share.Permission", "get"): {
+        "items": [
+            {"name": "pierre", "is_admin": False, "is_writable": True, "is_readonly": False},
+        ],
+        "total": 1,
+    },
     ("SYNO.Core.ACL", "get"): {"acl": []},
     ("SYNO.FileStation.List", "list_share"): {
         "shares": [{"name": "Photos", "additional": {"perm": []}}]
@@ -171,6 +183,10 @@ def test_inventory_collects_all_sections(tmp_path):
     assert snapshot["meta"]["errors"] == []
     assert len(snapshot["users"]["users"]) == 3
     assert len(snapshot["shares"]["shares"]) == 3
+    # matrice complète : un droit par dossier, PAS seulement le premier
+    assert set(snapshot["share_permissions"]) == {"home", "Photos", "Sauvegardes"}
+    assert snapshot["share_rights"]["home"]["pierre"] == "rw"
+    assert snapshot["share_rights"]["home"]["ancien_compte"] == "r"
     assert snapshot["services"]["smb"]["enable_samba"] is True
     assert snapshot["terminal"]["enable_ssh"] is True
 
@@ -182,7 +198,8 @@ def test_share_permission_falls_back_to_get(tmp_path):
     with patch.object(mod, "FAKE_METHOD_BLOCKLIST", {("SYNO.Core.Share.Permission", "list")}):
         client.login("admin_tool", "secret")
         snapshot = Inventory(client).collect()
-    assert snapshot["share_permissions"] == {"shares": []}
+    assert snapshot["share_permissions"]["home"]["total"] == 1
+    assert snapshot["share_rights"]["home"]["pierre"] == "rw"
     assert not any(e["section"] == "share_permissions" for e in snapshot["meta"]["errors"])
     assert any("SYNO.Core.Share.Permission.list" in d for d in snapshot["meta"]["diagnostics"])
 
@@ -308,7 +325,7 @@ def test_share_permission_uses_compound_envelope_first(tmp_path):
     client.login("admin_tool", "secret")
     snapshot = Inventory(client).collect()
 
-    assert snapshot["share_permissions"] == {"shares": []}
+    assert set(snapshot["share_permissions"]) == {"home", "Photos", "Sauvegardes"}
     assert elements, "aucune enveloppe compound capture"
     first = elements[0]
     assert first["api"] == "SYNO.Core.Share.Permission"
@@ -316,6 +333,9 @@ def test_share_permission_uses_compound_envelope_first(tmp_path):
     assert first["name"] == "home"
     assert first["user_group_type"] == "local_user"
     assert "params" not in first
+    # la recette compound est rejouée sur tous les dossiers
+    names_in_compound = [e["name"] for e in elements if e.get("api") == "SYNO.Core.Share.Permission"]
+    assert set(names_in_compound) == {"home", "Photos", "Sauvegardes"}
 
 
 def test_acl_uses_compound_envelope_first(tmp_path):
