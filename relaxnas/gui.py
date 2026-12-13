@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 import tkinter as tk
 import tkinter.font as tkfont
+from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -72,49 +73,18 @@ class RelaxNasApp:
         self._screen_connexion(host, port, user, insecure)
 
     def _draw_title(self, parent: tk.Misc) -> None:
-        """Titre « RelaxNAS » : la police du mot est inchangée, seule la
-        lettre X est redessinée à la main — ses deux traits croisés sont
-        prolongés au-delà de leurs extrémités normales."""
-        title_font = tkfont.Font(
-            family=self.font_title[0], size=self.font_title[1], weight="bold"
-        )
-        text = "RelaxNAS"
-        text_h = title_font.metrics("linespace")
-        margin = 20
-
-        before = title_font.measure("Rela")      # largeur de « Relax » moins le X
-        x_w = title_font.measure("X")            # espace réservé au X
-        word_w = before + x_w + title_font.measure("NAS")  # largeur réelle du mot dessiné
-        text_w = word_w
-
-        canvas = tk.Canvas(
-            parent, width=text_w + 2 * margin, height=text_h + 12,
-            bg=BG, highlightthickness=0,
-        )
-        canvas.pack()
-
-        ascent = title_font.metrics("ascent")
-        descent = title_font.metrics("descent")
-        baseline = text_h - descent
-        top = baseline - int(ascent * 0.72)       # haut approximatif des capitales
-
-        # « Relax » sans le X, puis « NAS » : le X est dessiné entre les deux
-        canvas.create_text(margin, 0, text="Rela", font=title_font, fill=ACCENT, anchor="nw")
-        canvas.create_text(margin + before + x_w, 0, text="NAS", font=title_font, fill=ACCENT, anchor="nw")
-
-        x0 = margin + before          # bord gauche de l'espace du X
-        x1 = margin + before + x_w    # bord droit
-        # X épais (version « capture 2 ») : diagonales dans la hauteur des
-        # lettres, débordant légèrement de l'espace de la lettre
-        extension = max(4, x_w // 5)
-        stroke = max(3, self.font_title[1] // 11)
-        canvas.create_line(x0 - extension, top, x1 + extension, baseline, fill=ACCENT, width=stroke)
-        canvas.create_line(x1 + extension, top, x0 - extension, baseline, fill=ACCENT, width=stroke)
-
-        # soulignement droit, épais, exactement sous le mot dessiné
-        y_underline = text_h + 4
-        canvas.create_line(margin, y_underline, margin + word_w, y_underline,
-                           fill=ACCENT, width=3)
+        """Logo RelaxNAS : image PNG (futuriste, 3D léger) si présente,
+        sinon texte stylé en repli."""
+        logo_path = Path(__file__).parent / "assets" / "logo.png"
+        try:
+            logo = tk.PhotoImage(file=str(logo_path))
+        except Exception:
+            logo = None
+        if logo is not None:
+            self._logo = logo  # référence tenue : sinon le GC efface l'image
+            tk.Label(parent, image=logo, bg=BG).pack()
+            return
+        tk.Label(parent, text="RelaxNAS", font=self.font_title, bg=BG, fg=ACCENT).pack()
 
     @staticmethod
     def _fonts(root: tk.Tk) -> tuple[str, str]:
