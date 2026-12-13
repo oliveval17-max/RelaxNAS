@@ -83,7 +83,7 @@ class RelaxNasApp:
         text_h = title_font.metrics("linespace")
         margin = 24
         canvas = tk.Canvas(
-            parent, width=text_w + 2 * margin, height=text_h + 6,
+            parent, width=text_w + 2 * margin, height=text_h + 10,
             bg=BG, highlightthickness=0,
         )
         canvas.pack()
@@ -101,10 +101,17 @@ class RelaxNasApp:
 
         x0 = margin + before          # bord gauche de l'espace du X
         x1 = margin + before + x_w    # bord droit
-        overshoot = max(4, x_w // 5)  # prolongement des traits au-delà du X
-        stroke = max(3, self.font_title[1] // 11)
-        canvas.create_line(x0 - overshoot, top, x1 + overshoot, baseline, fill=ACCENT, width=stroke)
-        canvas.create_line(x1 + overshoot, top, x0 - overshoot, baseline, fill=ACCENT, width=stroke)
+        # le X est étiré : ses diagonales débordent un peu de l'espace de la
+        # lettre, vers le « a » et le « N », sans dépasser en hauteur
+        extension = max(3, int(x_w * 0.22))
+        stroke = max(2, self.font_title[1] // 14)  # fin et subtil
+        canvas.create_line(x0 - extension, top, x1 + extension, baseline, fill=ACCENT, width=stroke)
+        canvas.create_line(x1 + extension, top, x0 - extension, baseline, fill=ACCENT, width=stroke)
+
+        # soulignement droit sous tout le mot
+        y_underline = text_h + 2
+        canvas.create_line(margin, y_underline, margin + text_w, y_underline,
+                           fill=ACCENT, width=2)
 
     @staticmethod
     def _fonts(root: tk.Tk) -> tuple[str, str]:
