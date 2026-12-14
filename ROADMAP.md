@@ -34,8 +34,8 @@ si nécessaire, sur le DS416play.
 Faisable dès maintenant : aucune écriture, seulement de la lecture et des recommandations.
 
 - [ ] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
-- [ ] Comptes : admin et guest désactivés, nombre d'administrateurs, 2FA imposée aux administrateurs
-- [ ] Mots de passe : règles de complexité, expiration
+- [ ] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
+- [ ] Mots de passe : règles de complexité, expiration, droit des utilisateurs à changer leur mot de passe
 - [ ] Accès : HTTPS imposé (redirection HTTP), ports par défaut, certificat
 - [ ] Protection : auto-block, pare-feu, protection DoS
 - [ ] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect, UPnP
@@ -56,6 +56,8 @@ Faisable dès maintenant : aucune écriture, seulement de la lecture et des reco
 ## v0.4 : comptes et groupes
 
 - [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
+- [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
+- [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
 - [ ] Création, modification, désactivation (pas de suppression dans un premier temps)
 - [ ] Groupes et membres
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
@@ -68,7 +70,8 @@ Faisable dès maintenant : aucune écriture, seulement de la lecture et des reco
 - [ ] Auto-block et protection DoS
 - [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés)
 - [ ] HTTPS imposé, changement des ports par défaut
-- [ ] Règles de mots de passe et 2FA imposée aux administrateurs
+- [ ] Règles de mots de passe (complexité, expiration)
+- [ ] 2FA : reste optionnelle, jamais imposée par RelaxNAS ni par les profils
 - [ ] QuickConnect et UPnP désactivés si non utilisés
 - [ ] Mises à jour automatiques de DSM et notifications
 - [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
@@ -76,6 +79,6 @@ Faisable dès maintenant : aucune écriture, seulement de la lecture et des reco
 
 ## v0.6 : profils
 
-- [ ] Enregistrer une configuration type dans un fichier JSON ou YAML (sans mot de passe)
+- [ ] Enregistrer une configuration type dans un fichier JSON ou YAML (sans mot de passe), y compris le droit de changer son mot de passe et le choix 2FA de chaque profil
 - [ ] Appliquer un profil à un ou plusieurs NAS, avec plan et confirmation pour chacun
 - [ ] Comparer deux NAS
