@@ -8,9 +8,9 @@ des formulaires, sans passer par l'interface web du NAS.
 | NAS | DSM | Rôle |
 |---|---|---|
 | DS411 | 6.2.4 | Test DSM 6 (vide, réservé aux essais) |
-| DS415+ | 7.x | Test DSM 7 (vide, réservé aux essais) |
-| DS214 ou DS213 (modèle à confirmer) | à confirmer | Test complémentaire (le DS213 s'arrête à DSM 6.2) |
-| DS416play | 7.x | **En service** : validation finale seulement, si nécessaire |
+| DS415+ | 7.1.1 | Test DSM 7 (vide, réservé aux essais) |
+| DS214 (club nautique) | 7.1.1 | Test complémentaire (modèle à reconfirmer : un DS213 s'arrêterait à DSM 6.2) |
+| DS416play | 7.2.1 | **En service** : validation finale seulement, si nécessaire |
 
 Règle : toute écriture est d'abord validée sur le DS411 **et** le DS415+, avec un
 dossier et un compte de test dédiés.
@@ -21,6 +21,12 @@ dossier et un compte de test dédiés.
 - [x] v0.2 : interface graphique, droits utilisateurs et groupes, plan dry-run
 - [x] Compatibilité DSM 6 (testée sur DS411) et DSM 7
 - [x] Tests automatiques sous Windows, Debian 12 et Ubuntu ; branche `main` protégée
+
+## Reste de v0.2 : assistant de connexion
+
+- [ ] Détection du port (5001 / 5000 / personnalisé)
+- [ ] Détection de l'état du NAS (configuré, ou réinitialisé d'après l'erreur 409 « mot de passe à changer »)
+- [ ] Deux tentatives de connexion au maximum, pour ne pas déclencher l'auto-block
 
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
@@ -50,6 +56,6 @@ dossier et un compte de test dédiés.
 
 ## v0.6 : profils
 
-- [ ] Enregistrer une configuration type dans un fichier (sans mot de passe)
+- [ ] Enregistrer une configuration type dans un fichier JSON ou YAML (sans mot de passe)
 - [ ] Appliquer un profil à un ou plusieurs NAS, avec plan et confirmation pour chacun
 - [ ] Comparer deux NAS
