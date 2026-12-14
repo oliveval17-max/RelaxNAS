@@ -3,6 +3,20 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
+## Principe directeur : la simplicité avant tout
+
+RelaxNAS s'adresse d'abord aux **débutants**. Chaque fonction doit rester
+extrêmement simple à utiliser ; si une option complique l'écran, elle attend.
+
+- **Langage clair** : pas de jargon DSM à l'écran (« Lecture / Écriture », pas « RW / ACL ») ; les termes techniques inévitables sont expliqués.
+- **Infobulles** : chaque case, interrupteur et champ a une infobulle qui dit ce qu'il fait et quand le cocher.
+- **Réglages sûrs par défaut** : ce qui est pré-coché est toujours la recommandation.
+- **Une chose à la fois** : assistants pas à pas plutôt que grands formulaires.
+- **Options avancées masquées** : rangées derrière un bouton « Avancé », jamais visibles par défaut.
+- **Risques expliqués** : avant toute action sensible, une phrase simple dit ce qui peut arriver.
+- **Erreurs compréhensibles** : chaque message d'erreur dit quoi faire, pas seulement ce qui ne va pas.
+- **Test débutant** : chaque nouvel écran est essayé par quelqu'un qui ne connaît pas DSM avant d'être validé.
+
 ## Bancs de test
 
 | NAS | DSM | Rôle |
@@ -22,6 +36,12 @@ si nécessaire, sur le DS416play.
 - [x] v0.2 : interface graphique, droits utilisateurs et groupes, plan dry-run
 - [x] Compatibilité DSM 6 (testée sur DS411) et DSM 7
 - [x] Tests automatiques sous Windows, Debian 12 et Ubuntu ; branche `main` protégée
+
+## Simplicité (en continu, à chaque version)
+
+- [ ] Infobulles sur l'interface actuelle (connexion, droits, plan)
+- [ ] Remplacer les termes techniques restants par des mots simples
+- [ ] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
 
 ## Reste de v0.2 : assistant de connexion
 
