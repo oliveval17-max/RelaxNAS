@@ -138,3 +138,42 @@ def test_cli_depuis_snapshot(tmp_path, capsys):
     path.write_text(json.dumps(BASE), encoding="utf-8")
     assert main(["--depuis", str(path)]) == 0
     assert "Bilan de sécurité : nas-test" in capsys.readouterr().out
+
+
+# Valeurs réelles lues sur DS411 / DSM 6.2.4 (14/12/2026)
+DS411 = {
+    "autoblock": {"attempts": 10, "enable": False, "expire_day": 0, "within_mins": 5},
+    "smb": {"enable_samba": True, "smb_max_protocol": 3, "smb_min_protocol": 1, "workgroup": "WORKGROUP"},
+    "upgrade": {"auto_download": True, "upgrade_type": "hotfix"},
+    "ntp": {"date": "2026/12/14", "enable_ntp": "ntp", "server": "time.google.com"},
+}
+
+
+def test_real_ds411_values():
+    snap = clone()
+    snap["autoblock"] = DS411["autoblock"]
+    snap["services"]["smb"] = DS411["smb"]
+    snap["security"]["upgrade"] = DS411["upgrade"]
+    snap["security"]["ntp"] = DS411["ntp"]
+    f = by_id(run_audit(snap))
+    assert f["autoblock"].status == "risk"           # case décochée dans DSM
+    assert f["smb1"].status == "ok"                  # DSM affiche « SMB2 » pour 1
+    assert f["auto_update"].status == "ok"           # correctifs importants automatiques
+    assert f["ntp"].status == "ok"
+    assert "time.google.com" in f["ntp"].detail
+
+
+def test_smb_numeric_codes():
+    for code, expected in ((0, "risk"), (1, "ok"), (2, "ok"), (3, "ok")):
+        snap = clone()
+        snap["services"]["smb"]["smb_min_protocol"] = code
+        assert by_id(run_audit(snap))["smb1"].status == expected, code
+
+
+def test_manual_time_and_no_auto_update():
+    snap = clone()
+    snap["security"]["ntp"] = {"enable_ntp": "manual"}
+    snap["security"]["upgrade"] = {"upgrade_type": "none"}
+    f = by_id(run_audit(snap))
+    assert f["ntp"].status == "warn"
+    assert f["auto_update"].status == "warn"

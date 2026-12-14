@@ -41,11 +41,11 @@ SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
     ("otp_policy", "SYNO.Core.OTP.EnforcePolicy", "get", {}),
     ("web", "SYNO.Core.Web.DSM", "get", {}),
     ("firewall", "SYNO.Core.Security.Firewall", "get", {}),
-    ("dos", "SYNO.Core.Security.DoS", "get", {}),
     ("quickconnect", "SYNO.Core.QuickConnect", "get", {}),
     ("upgrade", "SYNO.Core.Upgrade.Setting", "get", {}),
     ("network", "SYNO.Core.Network", "get", {}),
     ("interfaces", "SYNO.Core.Network.Interface", "list", {}),
+    ("dos", "SYNO.Core.Security.DoS", "get", {}),
     ("ntp", "SYNO.Core.Region.NTP", "get", {}),
     ("storage", "SYNO.Storage.CGI.Storage", "load_info", {}),
     (
@@ -91,6 +91,7 @@ SHARE_ADDITIONAL = json.dumps(["vol_path", "recyclebin", "hidden", "encryption",
 
 # Erreurs de session : inutile d'essayer d'autres variantes, la suite échouera aussi.
 SESSION_ERRORS = {106, 107, 108, 119}
+MISSING_PARAMETER = 114
 
 DEFAULT_VOLUME = "/volume1"
 PERMISSION_TARGETS = ("local_user", "local_group")
@@ -428,10 +429,30 @@ class Inventory:
             try:
                 security[key] = self.client.call(api, method, version=version, params=params)
             except DsmError as exc:
+                if exc.code == MISSING_PARAMETER and key == "dos":
+                    data = self._dos_per_adapter(api, version, security.get("interfaces"))
+                    if data is not None:
+                        security[key] = data
+                        continue
                 self.note_warning(f"security.{key}", str(exc))
                 if exc.code in SESSION_ERRORS:
                     break
         self.sections["security"] = security
+
+    def _dos_per_adapter(self, api: str, version: int, interfaces: Any) -> Any:
+        """DSM 6 attend le nom de la carte réseau pour la protection DoS (code 114 sinon)."""
+        adapters = [i.get("id") or i.get("ifname") for i in interfaces or [] if isinstance(i, dict)]
+        adapters = [a for a in adapters if a] or ["eth0"]
+        adapter = adapters[0]
+        variants = [
+            Variant("get", version, {"adapter": adapter}, "get"),
+            Variant("get", version, {"configs": json.dumps([{"adapter": adapter}])}, "get"),
+            Variant("get", version, {"adapter": adapter}, "compound"),
+        ]
+        try:
+            return self.try_variants("dos", api, variants)
+        except DsmError:
+            return None
 
     def build_snapshot(self) -> dict[str, Any]:
         snapshot = dict(self.sections)

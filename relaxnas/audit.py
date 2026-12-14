@@ -369,7 +369,8 @@ def check_smb1(snapshot: dict) -> Finding:
     if value is _MISSING:
         return Finding("smb1", "services", "Ancienne version du partage Windows (SMB1)", "unknown",
                        "Version minimale non trouvée.", help=help_text, where=where)
-    old = text in ("0", "1", "SMB1", "NT1", "CIFS")
+    # Codage DSM vérifié sur DS411 (DSM 6.2.4) : 0 = SMB1, 1 = SMB2, 2 = SMB2 + Large MTU, 3 = SMB3.
+    old = text in ("0", "SMB1", "NT1", "CIFS")
     if old:
         return Finding("smb1", "services", "Ancienne version du partage Windows (SMB1)", "risk",
                        "SMB1 est encore autorisé.",
@@ -406,14 +407,18 @@ def check_updates(snapshot: dict) -> list[Finding]:
     data = (snapshot.get("security") or {}).get("upgrade")
     auto_help = ("Les mises à jour automatiques installent les correctifs de sécurité sans qu'on y pense.")
     where = "Panneau de configuration → Mise à jour et restauration → Paramètres de mise à jour"
-    value = find(data, "autoupdate_type", "auto_update_type", "autoupdate_enable", "auto_update") if data is not None else _MISSING
+    value = (find(data, "upgrade_type", "autoupdate_type", "auto_update_type", "autoupdate_enable", "auto_update")
+             if data is not None else _MISSING)
     if value is _MISSING:
         findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "unknown",
                                 "Réglage non lu sur ce NAS.", help=auto_help, where=where))
         return findings
     enabled = as_bool(value)
-    if isinstance(value, str) and value.lower() in ("hotfix", "security", "important", "all", "all_update"):
+    # upgrade_type (DSM 6.2.4) : "hotfix" = correctifs importants installés automatiquement.
+    if isinstance(value, str) and value.lower() in ("hotfix", "security", "important", "all", "all_update", "auto"):
         enabled = True
+    elif isinstance(value, str) and value.lower() in ("none", "notify", "manual", "download", "check"):
+        enabled = False
     if enabled is None:
         findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "unknown",
                                 "Réglage lu, mais sa valeur n'est pas reconnue.", help=auto_help, where=where))
@@ -535,7 +540,12 @@ def check_network(snapshot: dict) -> list[Finding]:
                 "pour les journaux, les sauvegardes planifiées et certains certificats.")
     ntp_where = "Panneau de configuration → Options régionales → Heure"
     ntp = security.get("ntp")
-    value = as_bool(find(ntp, "enable_ntp", "ntp_enable", "enable", "enabled")) if ntp is not None else None
+    raw = find(ntp, "enable_ntp", "ntp_enable", "enable", "enabled") if ntp is not None else _MISSING
+    # DSM 6.2.4 renvoie le mode : "ntp" (synchronisé) ou "manual" (heure saisie à la main).
+    if isinstance(raw, str) and raw.lower() in ("ntp", "manual"):
+        value = raw.lower() == "ntp"
+    else:
+        value = as_bool(raw)
     if value is None:
         findings.append(Finding("ntp", "network", "Mise à l'heure automatique", "unknown",
                                 "Réglage non lu sur ce NAS.", help=ntp_help, where=ntp_where))
