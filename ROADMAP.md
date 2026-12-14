@@ -1,0 +1,84 @@
+# Feuille de route RelaxNAS
+
+Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
+des formulaires, sans passer par l'interface web du NAS.
+
+## Bancs de test
+
+| NAS | DSM | Rôle |
+|---|---|---|
+| DS411 | 6.2.4 | Test DSM 6 (vide, réservé aux essais) |
+| DS415+ | 7.1.1 | Test DSM 7 (vide, réservé aux essais) |
+| DS214 (CNN) | 7.1.1 | En cours de configuration : dernier banc de test avant le DS416play |
+| DS416play | 7.2.1 | **En service** : validation finale seulement, si nécessaire |
+
+Règle : toute écriture est d'abord validée sur le DS411 **et** le DS415+, avec un
+dossier et un compte de test dédiés, puis sur le DS214 du CNN, et seulement ensuite,
+si nécessaire, sur le DS416play.
+
+## Fait
+
+- [x] v0.1 : inventaire en lecture seule (CLI, instantané JSON)
+- [x] v0.2 : interface graphique, droits utilisateurs et groupes, plan dry-run
+- [x] Compatibilité DSM 6 (testée sur DS411) et DSM 7
+- [x] Tests automatiques sous Windows, Debian 12 et Ubuntu ; branche `main` protégée
+
+## Reste de v0.2 : assistant de connexion
+
+- [ ] Détection du port (5001 / 5000 / personnalisé)
+- [ ] Détection de l'état du NAS (configuré, ou réinitialisé d'après l'erreur 409 « mot de passe à changer »)
+- [ ] Deux tentatives de connexion au maximum, pour ne pas déclencher l'auto-block
+
+## Bilan de sécurité (lecture seule)
+
+Faisable dès maintenant : aucune écriture, seulement de la lecture et des recommandations.
+
+- [ ] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
+- [ ] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
+- [ ] Mots de passe : règles de complexité, expiration, droit des utilisateurs à changer leur mot de passe
+- [ ] Accès : HTTPS imposé (redirection HTTP), ports par défaut, certificat
+- [ ] Protection : auto-block, pare-feu, protection DoS
+- [ ] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect, UPnP
+- [ ] Mises à jour : version de DSM, mises à jour automatiques
+- [ ] Onglet « Sécurité » dans l'interface graphique, export du rapport
+
+## v0.3 : écrire en sécurité (droits des dossiers)
+
+- [ ] Capturer les vraies requêtes de DSM (outils développeur du navigateur) lors d'un changement de droit, sur DSM 6 et DSM 7
+- [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
+- [ ] Liste blanche d'actions d'écriture précises (pas de méthode générique)
+- [ ] Déroulé imposé : instantané avant → plan → confirmation → application une à une (arrêt à la première erreur) → relecture de vérification
+- [ ] Journal de chaque application
+- [ ] Retour arrière à partir de l'instantané
+- [ ] Bouton « Appliquer » dans l'interface graphique
+- [ ] Validation sur DS411 et DS415+
+
+## v0.4 : comptes et groupes
+
+- [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
+- [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
+- [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
+- [ ] Création, modification, désactivation (pas de suppression dans un premier temps)
+- [ ] Groupes et membres
+- [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
+- [ ] Connexion 2FA dans l'interface graphique
+
+## v0.5 : services et sécurité
+
+- [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SSH, Telnet
+- [ ] Désactivation des comptes admin et guest
+- [ ] Auto-block et protection DoS
+- [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés)
+- [ ] HTTPS imposé, changement des ports par défaut
+- [ ] Règles de mots de passe (complexité, expiration)
+- [ ] 2FA : reste optionnelle, jamais imposée par RelaxNAS ni par les profils
+- [ ] QuickConnect et UPnP désactivés si non utilisés
+- [ ] Mises à jour automatiques de DSM et notifications
+- [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
+- [ ] Lecture de Rsync et des dossiers personnels sur DSM 6
+
+## v0.6 : profils
+
+- [ ] Enregistrer une configuration type dans un fichier JSON ou YAML (sans mot de passe), y compris le droit de changer son mot de passe et le choix 2FA de chaque profil
+- [ ] Appliquer un profil à un ou plusieurs NAS, avec plan et confirmation pour chacun
+- [ ] Comparer deux NAS

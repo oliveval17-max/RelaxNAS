@@ -88,13 +88,7 @@ python -m pytest tests/ -v
 
 ## Feuille de route
 
-- [x] **v0.1 — Lecteur de configuration** : inventaire complet (utilisateurs, groupes, dossiers, droits via enveloppe compound, services, SSH, auto-block) + export JSON horodaté
-- [ ] v0.2 — Interface graphique à coches (Tkinter, style maquettes) : connexion, matrice des droits dossiers × utilisateurs, plan/dry-run — **en cours** (alpha : `python -m relaxnas --gui`)
-- [ ] v0.2 — Assistant de connexion : détection du port (5001/5000/custom), détection de l'état du NAS (configuré / réinitialisé d'après l'erreur 409 « mot de passe à changer »), max 2 tentatives pour respecter l'auto-block
-- [ ] v0.3 — Application du profil : utilisateurs, groupes, dossiers, droits, services (après récapitulatif validé)
-- [ ] v0.4 — Profils réutilisables (YAML/JSON) pour déployer d'un NAS à l'autre
-
-Cibles : DS416play (DSM 7.2.1), DS415+ (DSM 7.1.1), DS214 (DSM 7.1.1, club nautique). Banc de test DSM 6 : DS411 (DSM 6.2.4).
+Étapes, bancs de test et avancement : voir [ROADMAP.md](ROADMAP.md).
 
 ## Limites connues
 
