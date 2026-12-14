@@ -3,6 +3,20 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
+## Principe directeur : la simplicité avant tout
+
+RelaxNAS s'adresse d'abord aux **débutants**. Chaque fonction doit rester
+extrêmement simple à utiliser ; si une option complique l'écran, elle attend.
+
+- **Langage clair** : pas de jargon DSM à l'écran (« Lecture / Écriture », pas « RW / ACL ») ; les termes techniques inévitables sont expliqués.
+- **Infobulles** : chaque case, interrupteur et champ a une infobulle qui dit ce qu'il fait et quand le cocher.
+- **Réglages sûrs par défaut** : ce qui est pré-coché est toujours la recommandation.
+- **Une chose à la fois** : assistants pas à pas plutôt que grands formulaires.
+- **Options avancées masquées** : rangées derrière un bouton « Avancé », jamais visibles par défaut.
+- **Risques expliqués** : avant toute action sensible, une phrase simple dit ce qui peut arriver.
+- **Erreurs compréhensibles** : chaque message d'erreur dit quoi faire, pas seulement ce qui ne va pas.
+- **Test débutant** : chaque nouvel écran est essayé par quelqu'un qui ne connaît pas DSM avant d'être validé.
+
 ## Bancs de test
 
 | NAS | DSM | Rôle |
@@ -23,6 +37,12 @@ si nécessaire, sur le DS416play.
 - [x] Compatibilité DSM 6 (testée sur DS411) et DSM 7
 - [x] Tests automatiques sous Windows, Debian 12 et Ubuntu ; branche `main` protégée
 
+## Simplicité (en continu, à chaque version)
+
+- [ ] Infobulles sur l'interface actuelle (connexion, droits, plan)
+- [ ] Remplacer les termes techniques restants par des mots simples
+- [ ] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
+
 ## Reste de v0.2 : assistant de connexion
 
 - [ ] Détection du port (5001 / 5000 / personnalisé)
@@ -40,26 +60,34 @@ Faisable dès maintenant : aucune écriture, seulement de la lecture et des reco
 - [ ] Protection : auto-block, pare-feu, protection DoS
 - [ ] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect, UPnP
 - [ ] Mises à jour : version de DSM, mises à jour automatiques
-- [ ] Onglet « Sécurité » dans l'interface graphique, export du rapport
+- [ ] État des disques : santé SMART, état des volumes et du RAID, espace libre
+- [ ] Réseau et identité (lecture) : nom du NAS, IP fixe ou DHCP, groupe de travail Windows, heure et NTP
+- [ ] Onglet « Sécurité » dans l'interface graphique
+- [ ] Rapport imprimable (PDF) de la configuration et du bilan, par NAS
 
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
 - [ ] Capturer les vraies requêtes de DSM (outils développeur du navigateur) lors d'un changement de droit, sur DSM 6 et DSM 7
 - [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
 - [ ] Liste blanche d'actions d'écriture précises (pas de méthode générique)
+- [ ] Sauvegarde de la configuration DSM (fichier .dss) avant chaque application, si l'API le permet ; sinon rappel de la faire depuis DSM
 - [ ] Déroulé imposé : instantané avant → plan → confirmation → application une à une (arrêt à la première erreur) → relecture de vérification
 - [ ] Journal de chaque application
 - [ ] Retour arrière à partir de l'instantané
 - [ ] Bouton « Appliquer » dans l'interface graphique
 - [ ] Validation sur DS411 et DS415+
 
-## v0.4 : comptes et groupes
+## v0.4 : comptes, groupes et dossiers
 
 - [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
 - [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
 - [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
 - [ ] Création, modification, désactivation (pas de suppression dans un premier temps)
 - [ ] Groupes et membres
+- [ ] Quotas par utilisateur et par groupe
+- [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
+- [ ] Création et modification de dossiers partagés : nom, description, volume, corbeille, masqué, chiffrement
+- [ ] Quotas par dossier partagé
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
 - [ ] Connexion 2FA dans l'interface graphique
 
@@ -74,6 +102,8 @@ Faisable dès maintenant : aucune écriture, seulement de la lecture et des reco
 - [ ] 2FA : reste optionnelle, jamais imposée par RelaxNAS ni par les profils
 - [ ] QuickConnect et UPnP désactivés si non utilisés
 - [ ] Mises à jour automatiques de DSM et notifications
+- [ ] Réseau et identité : nom du NAS, groupe de travail Windows, heure et NTP
+- [ ] Adresse IP fixe : avec avertissement et confirmation renforcée (risque de perdre la connexion au NAS)
 - [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
 - [ ] Lecture de Rsync et des dossiers personnels sur DSM 6
 
