@@ -9,11 +9,12 @@ des formulaires, sans passer par l'interface web du NAS.
 |---|---|---|
 | DS411 | 6.2.4 | Test DSM 6 (vide, réservé aux essais) |
 | DS415+ | 7.1.1 | Test DSM 7 (vide, réservé aux essais) |
-| DS214 (club nautique) | 7.1.1 | Test complémentaire (modèle à reconfirmer : un DS213 s'arrêterait à DSM 6.2) |
+| DS214 (CNN) | 7.1.1 | En cours de configuration : dernier banc de test avant le DS416play |
 | DS416play | 7.2.1 | **En service** : validation finale seulement, si nécessaire |
 
 Règle : toute écriture est d'abord validée sur le DS411 **et** le DS415+, avec un
-dossier et un compte de test dédiés.
+dossier et un compte de test dédiés, puis sur le DS214 du CNN, et seulement ensuite,
+si nécessaire, sur le DS416play.
 
 ## Fait
 
@@ -27,6 +28,19 @@ dossier et un compte de test dédiés.
 - [ ] Détection du port (5001 / 5000 / personnalisé)
 - [ ] Détection de l'état du NAS (configuré, ou réinitialisé d'après l'erreur 409 « mot de passe à changer »)
 - [ ] Deux tentatives de connexion au maximum, pour ne pas déclencher l'auto-block
+
+## Bilan de sécurité (lecture seule)
+
+Faisable dès maintenant : aucune écriture, seulement de la lecture et des recommandations.
+
+- [ ] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
+- [ ] Comptes : admin et guest désactivés, nombre d'administrateurs, 2FA imposée aux administrateurs
+- [ ] Mots de passe : règles de complexité, expiration
+- [ ] Accès : HTTPS imposé (redirection HTTP), ports par défaut, certificat
+- [ ] Protection : auto-block, pare-feu, protection DoS
+- [ ] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect, UPnP
+- [ ] Mises à jour : version de DSM, mises à jour automatiques
+- [ ] Onglet « Sécurité » dans l'interface graphique, export du rapport
 
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
@@ -49,9 +63,15 @@ dossier et un compte de test dédiés.
 
 ## v0.5 : services et sécurité
 
-- [ ] Interrupteurs SMB, AFP, NFS, FTP, SSH
-- [ ] Auto-block
+- [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SSH, Telnet
 - [ ] Désactivation des comptes admin et guest
+- [ ] Auto-block et protection DoS
+- [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés)
+- [ ] HTTPS imposé, changement des ports par défaut
+- [ ] Règles de mots de passe et 2FA imposée aux administrateurs
+- [ ] QuickConnect et UPnP désactivés si non utilisés
+- [ ] Mises à jour automatiques de DSM et notifications
+- [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
 - [ ] Lecture de Rsync et des dossiers personnels sur DSM 6
 
 ## v0.6 : profils
