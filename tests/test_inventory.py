@@ -61,7 +61,7 @@ FAKE_DATA = {
     ("SYNO.Core.Share", "list"): {
         "shares": [
             {"name": "home", "enable_recycle_bin": False},
-            {"name": "Photos", "enable_recycle_bin": True},
+            {"name": "Photos", "enable_recycle_bin": True, "vol_path": "/volume2"},
             {"name": "Sauvegardes", "enable_recycle_bin": True},
         ]
     },
@@ -104,7 +104,9 @@ class FakeResponse:
 
 
 FAKE_METHOD_BLOCKLIST = set()
-FAKE_MID_SESSION_OTP = set()
+FAKE_COMPOUND_BLOCKLIST = set()
+FAKE_MID_SESSION_403 = set()
+SENT = []
 
 
 def make_client(**kwargs):
@@ -117,6 +119,7 @@ def make_client(**kwargs):
             or kwargs.get("json")
             or {}
         )
+        SENT.append((method, dict(kwargs.get("params") or {}), dict(params)))
         api = params.get("api", "")
         call_method = params.get("method", "")
         via_compound = False
@@ -143,10 +146,11 @@ def make_client(**kwargs):
         else:
             if not params.get("_sid"):
                 return FakeResponse({"success": False, "error": {"code": 119}})
-            if (api, call_method) in FAKE_MID_SESSION_OTP and not params.get("otp_code"):
+            if (api, call_method) in FAKE_MID_SESSION_403:
                 return FakeResponse({"success": False, "error": {"code": 403}})
             key = (api, call_method)
-        if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST:
+        blocked_compound = via_compound and (api, call_method) in FAKE_COMPOUND_BLOCKLIST
+        if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST or blocked_compound:
             sub = {"success": False, "error": {"code": 103}}
         else:
             sub = {"success": True, "data": FAKE_DATA[key]}
@@ -191,17 +195,16 @@ def test_inventory_collects_all_sections(tmp_path):
     assert snapshot["terminal"]["enable_ssh"] is True
 
 
-def test_share_permission_falls_back_to_get(tmp_path):
+def test_share_permission_falls_back_to_direct_call(tmp_path):
     import tests.test_inventory as mod
 
     client = make_client()
-    with patch.object(mod, "FAKE_METHOD_BLOCKLIST", {("SYNO.Core.Share.Permission", "list")}):
+    with patch.object(mod, "FAKE_COMPOUND_BLOCKLIST", {("SYNO.Core.Share.Permission", "list")}):
         client.login("admin_tool", "secret")
         snapshot = Inventory(client).collect()
-    assert snapshot["share_permissions"]["home"]["total"] == 1
-    assert snapshot["share_rights"]["home"]["pierre"] == "rw"
+    assert snapshot["share_rights"]["Photos"]["pierre"] == "rw"
     assert not any(e["section"] == "share_permissions" for e in snapshot["meta"]["errors"])
-    assert any("SYNO.Core.Share.Permission.list" in d for d in snapshot["meta"]["diagnostics"])
+    assert any("[v1 json]" in d and ": OK" in d for d in snapshot["meta"]["diagnostics"])
 
 
 def test_share_permission_notes_error_when_all_methods_fail(tmp_path):
@@ -257,41 +260,6 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
     code = run(args)
     assert code == 0
     assert list(tmp_path.glob("relaxnas_snapshot_*.json"))
-
-
-def test_mid_session_otp_retry_with_provider(tmp_path):
-    import tests.test_inventory as mod
-
-    client = make_client()
-    client.otp_provider = lambda: "654321"
-    with patch.object(mod, "FAKE_MID_SESSION_OTP", {("SYNO.Core.User", "list")}):
-        client.login("admin_tool", "secret")
-        snapshot = Inventory(client).collect()
-    assert len(snapshot["users"]["users"]) == 3
-    assert not any(e["section"] == "users" for e in snapshot["meta"]["errors"])
-
-
-def test_mid_session_otp_empty_retry_without_provider(tmp_path):
-    client = make_client()
-    original = client.session.get
-
-    def fake_get(url, **kwargs):
-        params = kwargs.get("params") or kwargs.get("json") or {}
-        if params.get("api") == "SYNO.Core.User" and params.get("method") == "list":
-            if not params.get("_sid"):
-                return FakeResponse({"success": False, "error": {"code": 119}})
-            if params.get("otp_code") is None:
-                return FakeResponse({"success": False, "error": {"code": 403}})
-            return FakeResponse(
-                {"success": True, "data": FAKE_DATA[("SYNO.Core.User", "list")]}
-            )
-        return original(url, **kwargs)
-
-    client.session.get = fake_get
-    client.login("admin_tool", "secret")
-    snapshot = Inventory(client).collect()
-    assert len(snapshot["users"]["users"]) == 3
-    assert not any(e["section"] == "users" for e in snapshot["meta"]["errors"])
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch):
@@ -364,3 +332,138 @@ def test_acl_uses_compound_envelope_first(tmp_path):
     assert "params" not in first
 
 
+# --- correctifs (revue v0.1.8 + test réel DS411 / DSM 6.2.4) -------------------------------------------
+
+
+def test_permissions_cover_all_shares_users_and_groups():
+    client = make_client()
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
+    expected = {"home", "Photos", "Sauvegardes"}
+    assert set(snapshot["share_permissions"]) == expected
+    assert set(snapshot["share_group_permissions"]) == expected
+    assert set(snapshot["share_rights"]) == expected
+    assert set(snapshot["share_group_rights"]) == expected
+
+
+def test_winning_variant_is_reused_for_next_shares():
+    import tests.test_inventory as mod
+
+    client = make_client()
+    with patch.object(mod, "FAKE_COMPOUND_BLOCKLIST", {("SYNO.Core.Share.Permission", "list")}):
+        client.login("admin_tool", "secret")
+        inventory = Inventory(client)
+        inventory.collect()
+    perm_lines = [d for d in inventory.diagnostics if d.startswith("SYNO.Core.Share.Permission")]
+    # 1er dossier : 2 compound refusés + json OK (×2 cibles) ; ensuite json direct.
+    assert len(perm_lines) == 3 * 2 + 1 * 2 * 2
+
+
+def test_compound_success_without_result_is_an_error():
+    client = make_client()
+    client.login("admin_tool", "secret")
+    client.session.post = lambda url, **kw: FakeResponse({"success": True, "data": {"result": []}})
+    with pytest.raises(DsmError, match="compound"):
+        client.call("SYNO.Core.Share.Permission", "list", 1, {"name": "x"}, http_method="compound")
+
+
+def test_compound_mismatched_api_is_an_error():
+    client = make_client()
+    client.login("admin_tool", "secret")
+    client.session.post = lambda url, **kw: FakeResponse(
+        {"success": True, "data": {"result": [{"api": "SYNO.Autre", "success": True, "data": {}}]}}
+    )
+    with pytest.raises(DsmError, match="incohérente"):
+        client.call("SYNO.Core.ACL", "get", 1, {}, http_method="compound")
+
+
+def test_read_only_guard_blocks_before_sending():
+    from relaxnas.dsm_client import ReadOnlyViolation
+
+    client = make_client()
+    client.login("admin_tool", "secret")
+    SENT.clear()
+    for method in ("set", "create", "delete", "request"):
+        with pytest.raises(ReadOnlyViolation):
+            client.call("SYNO.Core.User", method, 1, {})
+    assert SENT == []
+
+
+def test_mid_session_403_is_not_treated_as_2fa(monkeypatch):
+    import tests.test_inventory as mod
+
+    def no_input(*a):
+        raise AssertionError("aucun code 2FA ne doit être demandé en cours de session")
+
+    monkeypatch.setattr("builtins.input", no_input)
+    client = make_client()
+    with patch.object(mod, "FAKE_MID_SESSION_403", {("SYNO.Core.User", "list")}):
+        client.login("admin_tool", "secret")
+        snapshot = Inventory(client).collect()
+    errors = [e for e in snapshot["meta"]["errors"] if e["section"] == "users"]
+    assert errors and "code 403" in errors[0]["error"]
+    assert "requis" not in errors[0]["error"]
+
+
+def test_login_password_never_in_url():
+    client = make_client()
+    SENT.clear()
+    client.login("admin_tool", "secret")
+    for _verb, query, _body in SENT:
+        assert "passwd" not in query
+
+
+def test_acl_uses_share_volume_path():
+    client = make_client()
+    elements = []
+    original_post = client.session.post
+
+    def fake_post(url, **kwargs):
+        data = kwargs.get("data") or {}
+        if data.get("api") == "SYNO.Entry.Request":
+            elements.extend(json.loads(data.get("compound", "[]")))
+        return original_post(url, **kwargs)
+
+    client.session.post = fake_post
+    client.login("admin_tool", "secret")
+    snapshot = Inventory(client).collect()
+    paths = {e["file_path"] for e in elements if e.get("api") == "SYNO.Core.ACL"}
+    assert "/volume2/Photos" in paths
+    assert any(w["section"] == "share_acl" and "home" in w["error"] for w in snapshot["meta"]["warnings"])
+
+
+def test_dsm6_uses_query_cgi_and_auth_cgi():
+    """DSM 6 : entry.cgi ne connaît ni SYNO.API.Info ni SYNO.API.Auth (code 102)."""
+    client = make_client()
+    original_get, original_post = client.session.get, client.session.post
+    urls = []
+
+    def dsm6(original):
+        def handler(url, **kwargs):
+            params = kwargs.get("params") or kwargs.get("data") or {}
+            urls.append((url.rsplit("/", 1)[-1], params.get("api")))
+            if url.endswith("entry.cgi") and params.get("api") in ("SYNO.API.Info", "SYNO.API.Auth"):
+                return FakeResponse({"success": False, "error": {"code": 102}})
+            return original(url, **kwargs)
+        return handler
+
+    client.session.get = dsm6(original_get)
+    client.session.post = dsm6(original_post)
+    with patch.dict(FAKE_INFO, {"SYNO.API.Auth": {"path": "auth.cgi", "maxVersion": 6, "minVersion": 1}}):
+        client.login("admin_tool", "secret")
+        assert client.sid == "test-sid-123"
+        assert ("auth.cgi", "SYNO.API.Auth") in urls
+        assert ("query.cgi", "SYNO.API.Info") in urls
+        client.logout()
+    assert urls[-1] == ("auth.cgi", "SYNO.API.Auth")
+
+
+def test_account_state_reads_dsm_strings():
+    from relaxnas.cli import account_state
+
+    assert account_state("normal") == ""
+    assert account_state(False) == ""
+    assert account_state(None) == ""
+    assert account_state("now") == " [désactivé]"
+    assert account_state(True) == " [désactivé]"
+    assert account_state("2027/1/31") == " [expire le 2027/1/31]"

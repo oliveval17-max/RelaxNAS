@@ -179,7 +179,6 @@ class RelaxNasApp:
         self.lbl_status.config(text=f"Connexion à {host} — lecture en cours…", fg=FG_DIM)
         client = DsmClient(host=host, port=int(port_text) if port_text else None,
                            scheme=scheme, verify=not self.var_insecure.get())
-        client.otp_provider = self._ask_otp
         inventory = Inventory(client)
         self.client = client
 
@@ -194,11 +193,6 @@ class RelaxNasApp:
                 client.logout()
 
         threading.Thread(target=work, daemon=True).start()
-
-    def _ask_otp(self) -> str:
-        return messagebox.askstring(
-            "Code 2FA", "Code de vérification demandé en cours de session :"
-        ) or ""
 
     def _show_matrix(self, snapshot: dict | None, error: Exception | None) -> None:
         if error is not None:

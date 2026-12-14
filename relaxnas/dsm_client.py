@@ -1,6 +1,8 @@
-"""Client minimaliste pour l'API web de DSM 7.x, via entry.cgi.
+"""Client minimaliste pour l'API web de DSM, via entry.cgi.
 
-Toutes les méthodes exposées ici sont strictement en lecture.
+La lecture seule est imposée ici, pas seulement promise : toute méthode
+hors de READ_METHODS est refusée avant le moindre envoi au NAS.
+Seule exception : login/logout sur SYNO.API.Auth.
 """
 
 from __future__ import annotations
@@ -10,16 +12,40 @@ from typing import Any
 
 import requests
 
-from .errors import friendly_error
+from .errors import AUTH_API, friendly_error
 
 DEFAULT_TIMEOUT = 20
 AUTH_SESSION = "RelaxNAS"
+COMPOUND_API = "SYNO.Entry.Request"
+
+READ_METHODS = frozenset({"list", "get", "getinfo", "query", "load", "list_share"})
+AUTH_METHODS = frozenset({"login", "logout"})
+TRANSPORTS = ("get", "post", "json", "compound")
+
+# DSM 6 sert ces API sur leurs propres CGI ; DSM 7 accepte aussi entry.cgi.
+# On essaie dans l'ordre et on garde le premier qui ne répond pas « API inexistante ».
+INFO_PATHS = ("query.cgi", "entry.cgi")
+AUTH_PATHS = ("entry.cgi", "auth.cgi")
+API_NOT_FOUND = 102
 
 
 class DsmError(RuntimeError):
     def __init__(self, message: str, code: int | None = None):
         super().__init__(message)
         self.code = code
+
+
+class ReadOnlyViolation(DsmError):
+    """Méthode refusée par le garde-fou lecture seule (rien n'a été envoyé)."""
+
+
+def check_read_only(api: str, method: str) -> None:
+    if api == AUTH_API and method in AUTH_METHODS:
+        return
+    if method not in READ_METHODS:
+        raise ReadOnlyViolation(
+            f"Méthode « {api}.{method} » refusée : RelaxNAS est en lecture seule."
+        )
 
 
 class DsmClient:
@@ -37,18 +63,19 @@ class DsmClient:
         self.verify = verify
         self.timeout = timeout
         self.sid: str | None = None
-        self.otp_provider: Any = None
-        self._otp_attempts = 0
         self._api_cache: dict[str, dict[str, Any]] = {}
+        self.resolved_paths: dict[str, str] = {}
         self.session = requests.Session()
         self.session.headers["User-Agent"] = "RelaxNAS/0.1 (read-only inventory)"
+
+    # ------------------------------------------------------------------ URLs
 
     @property
     def base_url(self) -> str:
         return f"{self.scheme}://{self.host}:{self.port}/webapi/entry.cgi"
 
-    def url_for(self, api: str) -> str:
-        path = (self._api_cache.get(api) or {}).get("path", "entry.cgi")
+    def url_for(self, api: str, path: str | None = None) -> str:
+        path = path or (self._api_cache.get(api) or {}).get("path", "entry.cgi")
         if path.startswith("webapi/"):
             path = path[len("webapi/"):]
         return f"{self.scheme}://{self.host}:{self.port}/webapi/{path}"
@@ -57,6 +84,63 @@ class DsmClient:
     def api_catalog(self) -> dict[str, Any]:
         return dict(self._api_cache)
 
+    # ------------------------------------------------------------- transport
+
+    def _send(
+        self,
+        api: str,
+        method: str,
+        version: int,
+        params: dict[str, Any],
+        transport: str,
+        path: str | None = None,
+    ):
+        """Envoie la requête et renvoie la réponse HTTP brute."""
+        payload: dict[str, Any] = {"api": api, "version": version, "method": method, **params}
+        if self.sid:
+            payload["_sid"] = self.sid
+        url = self.url_for(api, path)
+        common = {"verify": self.verify, "timeout": self.timeout}
+
+        if transport == "compound":
+            element = {"api": api, "version": version, "method": method, **params}
+            envelope: dict[str, Any] = {
+                "api": COMPOUND_API,
+                "version": 1,
+                "method": "request",
+                "mode": "sequential",
+                "compound": json.dumps([element]),
+            }
+            if self.sid:
+                envelope["_sid"] = self.sid
+            return self.session.post(self.base_url, data=envelope, **common)
+        if transport == "post":
+            return self.session.post(url, data=payload, **common)
+        if transport == "json":
+            return self.session.post(url, json=payload, **common)
+        return self.session.get(url, params=payload, **common)
+
+    @staticmethod
+    def _unwrap_compound(data: dict[str, Any], api: str, method: str) -> dict[str, Any]:
+        """Extrait la réponse de l'unique sous-requête d'une enveloppe compound.
+
+        Une enveloppe « success » sans sous-résultat exploitable est une erreur :
+        on ne renvoie jamais l'enveloppe brute comme si c'était la donnée.
+        """
+        results = (data.get("data") or {}).get("result")
+        if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
+            raise DsmError(f"Réponse compound inattendue pour {api}.{method} (aucun sous-résultat).")
+        sub = results[0]
+        if sub.get("api") not in (None, api):
+            raise DsmError(
+                f"Réponse compound incohérente : attendu {api}, reçu {sub.get('api')}."
+            )
+        return {
+            "success": bool(sub.get("success", False)),
+            "error": sub.get("error") or {},
+            "data": sub.get("data"),
+        }
+
     def _call(
         self,
         api: str,
@@ -64,62 +148,26 @@ class DsmClient:
         version: int = 1,
         params: dict[str, Any] | None = None,
         http_method: str = "get",
+        path: str | None = None,
     ) -> Any:
-        payload: dict[str, Any] = {
-            "api": api,
-            "version": version,
-            "method": method,
-        }
-        if self.sid:
-            payload["_sid"] = self.sid
-        if params:
-            payload.update(params)
+        if http_method not in TRANSPORTS:
+            raise ValueError(f"Transport inconnu : {http_method}")
+        check_read_only(api, method)
 
         try:
-            url = self.url_for(api) if self._api_cache else self.base_url
-            if http_method == "compound":
-                element = {
-                    "api": api,
-                    "version": version,
-                    "method": method,
-                }
-                element.update(params or {})
-                envelope = {
-                    "api": "SYNO.Entry.Request",
-                    "version": 1,
-                    "method": "request",
-                    "mode": "sequential",
-                    "compound": json.dumps([element]),
-                }
-                if self.sid:
-                    envelope["_sid"] = self.sid
-                response = self.session.post(
-                    self.base_url, data=envelope, verify=self.verify, timeout=self.timeout
-                )
-            elif http_method == "post":
-                response = self.session.post(
-                    url, data=payload, verify=self.verify, timeout=self.timeout
-                )
-            elif http_method == "json":
-                response = self.session.post(
-                    url, json=payload, verify=self.verify, timeout=self.timeout
-                )
-            else:
-                response = self.session.get(
-                    url, params=payload, verify=self.verify, timeout=self.timeout
-                )
+            response = self._send(api, method, version, dict(params or {}), http_method, path)
         except requests.exceptions.SSLError as exc:
             raise DsmError(
                 "Le certificat HTTPS du NAS n'est pas reconnu. "
                 "Relance avec --insecure pour accepter le certificat auto-signé."
             ) from exc
+        except requests.exceptions.Timeout as exc:
+            raise DsmError(f"Le NAS n'a pas répondu en {self.timeout} s.") from exc
         except requests.exceptions.ConnectionError as exc:
             raise DsmError(
                 f"Impossible de joindre le NAS sur {self.scheme}://{self.host}:{self.port}. "
                 "Vérifie l'IP, le port (5000 pour HTTP, 5001 pour HTTPS) et que tu es sur le même réseau."
             ) from exc
-        except requests.exceptions.Timeout as exc:
-            raise DsmError(f"Le NAS n'a pas répondu en {self.timeout} s.") from exc
 
         try:
             data = response.json()
@@ -128,29 +176,21 @@ class DsmClient:
                 f"Réponse inattendue du NAS (HTTP {response.status_code}). "
                 "Vérifie l'adresse et le port."
             ) from exc
+        if not isinstance(data, dict):
+            raise DsmError(f"Réponse inattendue du NAS pour {api}.{method}.")
 
         if http_method == "compound" and data.get("success", False):
-            results = (data.get("data") or {}).get("result") or []
-            if results and results[0].get("api") == api:
-                sub = results[0]
-                data = {
-                    "success": bool(sub.get("success", False)),
-                    "error": sub.get("error", {}),
-                    "data": sub.get("data"),
-                }
+            data = self._unwrap_compound(data, api, method)
 
         if not data.get("success", False):
-            code = int(data.get("error", {}).get("code", -1))
-            if code == 403 and self._otp_attempts < 2:
-                self._otp_attempts += 1
-                otp = "" if self._otp_attempts == 1 else (self.otp_provider() if self.otp_provider else "")
-                retry_params = dict(params or {})
-                retry_params["otp_code"] = otp
-                return self._call(
-                    api, method, version=version, params=retry_params, http_method=http_method
-                )
-            raise DsmError(friendly_error(code), code=code)
+            try:
+                code = int((data.get("error") or {}).get("code", -1))
+            except (TypeError, ValueError):
+                code = -1
+            raise DsmError(friendly_error(code, api), code=code)
         return data.get("data")
+
+    # ------------------------------------------------------------ public API
 
     def call(
         self,
@@ -162,9 +202,27 @@ class DsmClient:
     ) -> Any:
         return self._call(api, method, version=version, params=params, http_method=http_method)
 
+    def _call_on_paths(self, paths: tuple[str, ...], api: str, method: str, **kwargs) -> Any:
+        """Essaie chaque CGI tant que DSM répond « API inexistante » (code 102)."""
+        last: DsmError | None = None
+        for path in paths:
+            try:
+                data = self._call(api, method, path=path, **kwargs)
+            except DsmError as exc:
+                last = exc
+                if exc.code == API_NOT_FOUND or exc.code is None:
+                    continue
+                raise
+            self.resolved_paths[api] = path
+            return data
+        assert last is not None
+        raise last
+
     def api_info(self, names: list[str]) -> dict[str, Any]:
-        names_param = ",".join(names)
-        data = self._call("SYNO.API.Info", "query", version=1, params={"query": names_param})
+        query = ",".join(dict.fromkeys(["SYNO.API.Info", AUTH_API, *names]))
+        data = self._call_on_paths(
+            INFO_PATHS, "SYNO.API.Info", "query", version=1, params={"query": query}
+        )
         self._api_cache = data or {}
         return self._api_cache
 
@@ -193,11 +251,19 @@ class DsmClient:
         }
         if otp_code:
             params["otp_code"] = otp_code
-        data = self._call(
-            "SYNO.API.Auth",
-            "login",
-            version=6,
-            params=params,
+        if not self.has_api(AUTH_API):
+            # SYNO.API.Info est public : on y apprend le bon chemin (auth.cgi sur
+            # DSM 6, entry.cgi sur DSM 7) et la version d'Auth supportée.
+            try:
+                self.api_info([AUTH_API])
+            except DsmError:
+                pass
+        version = self.best_version(AUTH_API, 6) or 6
+        cached = (self._api_cache.get(AUTH_API) or {}).get("path")
+        paths = (cached,) if cached else AUTH_PATHS
+        # POST : le mot de passe ne doit pas finir dans l'URL (journaux du NAS, proxy).
+        data = self._call_on_paths(
+            paths, AUTH_API, "login", version=version, params=params, http_method="post"
         )
         sid = (data or {}).get("sid")
         if not sid:
@@ -209,10 +275,11 @@ class DsmClient:
             return
         try:
             self._call(
-                "SYNO.API.Auth",
+                AUTH_API,
                 "logout",
                 version=6,
                 params={"session": AUTH_SESSION},
+                path=self.resolved_paths.get(AUTH_API),
             )
         except DsmError:
             pass

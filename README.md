@@ -6,11 +6,11 @@ Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'ou
 
 ## Garanties de sécurité
 
-- **Lecture seule** : seules les méthodes `list`, `get`, `getinfo` et `query` de l'API DSM sont utilisées. Aucune création, modification ou suppression.
+- **Lecture seule imposée par le code** : seules les méthodes `list`, `list_share`, `get`, `getinfo`, `load` et `query` passent (plus `login`/`logout`). Toute autre méthode est refusée avant envoi au NAS.
 - **Aucun accès aux fichiers** : la configuration du NAS est lue, jamais le contenu des dossiers.
-- **Mot de passe** : demandé à la volée, gardé en mémoire, jamais écrit sur disque.
+- **Mot de passe** : demandé à la volée, envoyé en POST (jamais dans l'URL), gardé en mémoire, jamais écrit sur disque.
 - **Déconnexion propre** : la session API est fermée à la fin de la lecture.
-- **2FA compatible** : si le compte a la vérification en 2 étapes activée, l'outil demande le code à 6 chiffres à la volée — pas besoin de désactiver la 2FA.
+- **2FA compatible (ligne de commande)** : si le compte a la vérification en 2 étapes activée, le code à 6 chiffres est demandé **une seule fois, à la connexion**. Un refus 403 en cours de lecture n'est pas une demande 2FA.
 
 ## Installation
 
@@ -45,7 +45,9 @@ récapitulatif validé.
 
 ## L'instantané JSON
 
-Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec corbeille), permissions, services de fichiers, SSH/telnet, auto-block.
+Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec volume et corbeille), droits utilisateurs et groupes pour chaque dossier (`share_rights`, `share_group_rights`), ACL, services de fichiers, SSH/telnet, auto-block.
+
+`meta.diagnostics` liste chaque variante d'appel essayée et laquelle a fonctionné : c'est ce qu'il faut regarder après un premier test sur un nouveau NAS.
 
 La section `meta.errors` liste les API qui n'ont pas pu être lues (API absente sur ce DSM, droits insuffisants…) : l'inventaire n'échoue jamais en bloc, il signale et continue. C'est voulu — un NAS en cours de configuration peut avoir des trous.
 
@@ -67,9 +69,10 @@ python -m pytest tests/ -v
 - [ ] v0.3 — Application du profil : utilisateurs, groupes, dossiers, droits, services (après récapitulatif validé)
 - [ ] v0.4 — Profils réutilisables (YAML/JSON) pour déployer d'un NAS à l'autre
 
-Cibles : DS416play (DSM 7.2.1), DS415+ (DSM 7.1.1), DS214 (DSM 7.1.1, club nautique).
+Cibles : DS416play (DSM 7.2.1), DS415+ (DSM 7.1.1), DS214 (DSM 7.1.1, club nautique). Banc de test DSM 6 : DS411 (DSM 6.2.4).
 
 ## Limites connues
 
 - L'API interne de DSM n'est pas documentée officiellement par Synology ; certaines réponses peuvent varier selon la version. Les sections non lues sont signalées dans `meta.errors`.
-- La permissions détaillée par utilisateur×dossier n'est encore qu'amorcée (v0.2).
+- DSM 6.2 : validé en lecture sur un DS411 (DSM 6.2.4). Les API Rsync et dossiers personnels portent un autre nom sur DSM 6 et ne sont pas encore lues.
+- Interface graphique : la connexion d'un compte avec 2FA n'est pas encore gérée (utiliser la ligne de commande).
