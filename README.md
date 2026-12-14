@@ -38,8 +38,9 @@ Le mot de passe administrateur est demandé après le lancement.
 python -m relaxnas --gui
 ```
 
-Fenêtre à cases à cocher : connexion au NAS, matrice des droits (dossiers ×
-utilisateurs, lecture/écriture), puis plan **dry-run** des différences.
+Interface CustomTkinter (thème sombre, palette RelaxNAS) : connexion au NAS,
+droits des **utilisateurs et des groupes** sur chaque dossier partagé
+(lecture/écriture à cocher), puis plan **dry-run** des différences.
 Aucune modification du NAS : l'application du profil arrivera en v0.3, après
 récapitulatif validé.
 
