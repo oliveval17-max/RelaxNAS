@@ -57,14 +57,14 @@ def test_change_nas_then_back_keeps_changes(root):
     from relaxnas.gui import RelaxNasApp
 
     app = RelaxNasApp(root)
-    app.last_login = {"host": "192.168.1.145", "port": "", "user": "Gardien", "https": True, "insecure": True}
+    app.last_login = {"host": "192.168.1.6", "port": "", "user": "admin_tool", "https": True, "insecure": True}
     app.load_snapshot(SNAPSHOT)
     app._select("pierre")
     app.share_switches["Photos"]["rw"].toggle()
     app._change_nas()
     root.update_idletasks()
-    assert app.ent_host.get() == "192.168.1.145"
-    assert app.ent_user.get() == "Gardien"
+    assert app.ent_host.get() == "192.168.1.6"
+    assert app.ent_user.get() == "admin_tool"
     app._screen_matrix()  # bouton « Revenir à … »
     assert app.selected == "pierre"
     assert app.desired["users"]["Photos"]["pierre"] == "rw"
