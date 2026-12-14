@@ -14,9 +14,32 @@ Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'ou
 
 ## Installation
 
-```bash
-pip install -r requirements.txt
+RelaxNAS fonctionne sous **Windows 11** et **Linux (Debian 12 de préférence)**,
+avec Python 3.11 ou plus récent. Les deux systèmes sont vérifiés automatiquement
+à chaque modification (GitHub Actions).
+
+### Windows 11
+
+1. Installer Python : `winget install Python.Python.3.12` (ou python.org, en cochant « Add python.exe to PATH »).
+2. Dans le dossier du projet :
+
+```powershell
+py -m pip install -r requirements.txt
+py -m relaxnas --gui
 ```
+
+### Debian 12
+
+Sur Debian, tkinter s'installe à part et pip impose un environnement virtuel :
+
+```bash
+sudo apt install python3-tk python3-venv
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m relaxnas --gui
+```
+
+Dans les exemples suivants, remplacer `python` par `py` (Windows) ou `.venv/bin/python` (Debian).
 
 ## Utilisation
 
