@@ -18,7 +18,7 @@ DEFAULT_TIMEOUT = 20
 AUTH_SESSION = "RelaxNAS"
 COMPOUND_API = "SYNO.Entry.Request"
 
-READ_METHODS = frozenset({"list", "get", "getinfo", "query", "load", "list_share"})
+READ_METHODS = frozenset({"list", "get", "getinfo", "query", "load", "load_info", "list_share"})
 AUTH_METHODS = frozenset({"login", "logout"})
 TRANSPORTS = ("get", "post", "json", "compound")
 

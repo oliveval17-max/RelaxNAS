@@ -18,6 +18,7 @@ from typing import Any
 
 import customtkinter as ctk
 
+from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import Inventory
@@ -37,7 +38,12 @@ FG_MUTED = "#7d6a9c"
 OK_GREEN = "#5dd39e"
 DANGER = "#ff6b6b"
 
+WARN = "#ffb36b"
+INFO_BLUE = "#8fb4ff"
+STATUS_COLORS = {"risk": DANGER, "warn": WARN, "ok": OK_GREEN, "info": INFO_BLUE, "unknown": FG_MUTED}
+
 RADIUS = 14
+VIEWS = {"rights": "Droits des dossiers", "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
 
 
@@ -49,6 +55,82 @@ def _body_family(root: tk.Misc) -> str:
         if candidate in families:
             return candidate
     return "Helvetica"
+
+
+class Tooltip:
+    """Infobulle : apparaît au survol après un court délai, disparaît en sortant."""
+
+    DELAY_MS = 450
+
+    def __init__(self, widget: tk.Misc, text: str, width: int = 340):
+        self.widget = widget
+        self.text = text
+        self.width = width
+        self.window: tk.Toplevel | None = None
+        self._job: str | None = None
+        for target in self._targets(widget):
+            target.bind("<Enter>", self._schedule, add="+")
+            target.bind("<Leave>", self._hide, add="+")
+            target.bind("<ButtonPress>", self._hide, add="+")
+
+    @staticmethod
+    def _targets(widget: tk.Misc) -> list[tk.Misc]:
+        # Les widgets CustomTkinter dessinent dans un canevas et un label internes.
+        targets = [widget]
+        for name in ("_canvas", "_text_label", "_image_label"):
+            inner = getattr(widget, name, None)
+            if inner is not None:
+                targets.append(inner)
+        return targets
+
+    def _schedule(self, _event=None) -> None:
+        self._cancel()
+        self._job = self.widget.after(self.DELAY_MS, self._show)
+
+    def _cancel(self) -> None:
+        if self._job is not None:
+            try:
+                self.widget.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+
+    def _show(self) -> None:
+        if self.window is not None or not self.text:
+            return
+        try:
+            x = self.widget.winfo_rootx() + 12
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        except tk.TclError:
+            return
+        self.window = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.configure(bg=BORDER)
+        label = tk.Label(tw, text=self.text, justify="left", wraplength=self.width,
+                         bg=SURFACE_HI, fg=FG, padx=10, pady=7, bd=0,
+                         font=("Segoe UI", 10))
+        label.pack(padx=1, pady=1)
+        tw.update_idletasks()
+        top = self.widget.winfo_toplevel()
+        right = min(top.winfo_rootx() + top.winfo_width(), tw.winfo_screenwidth()) - 8
+        if x + tw.winfo_width() > right:
+            # Bulle alignée sur le bord droit du « ? » pour rester dans la fenêtre.
+            x = max(8, self.widget.winfo_rootx() + self.widget.winfo_width() - tw.winfo_width())
+        tw.wm_geometry(f"+{x}+{y}")
+
+    def _hide(self, _event=None) -> None:
+        self._cancel()
+        if self.window is not None:
+            try:
+                self.window.destroy()
+            except tk.TclError:
+                pass
+            self.window = None
+
+
+def tip(widget: tk.Misc, text: str) -> tk.Misc:
+    widget._relax_tooltip = Tooltip(widget, text)
+    return widget
 
 
 def is_disabled(user: dict[str, Any]) -> bool:
@@ -78,6 +160,8 @@ class RelaxNasApp:
         self.entity_buttons: dict[str, ctk.CTkButton] = {}
         self.share_switches: dict[str, dict[str, ctk.CTkCheckBox]] = {}
         self.last_login: dict[str, Any] = {}
+        self.view = "rights"
+        self.findings: list = []
 
         root.title("RelaxNAS — configuration DSM (lecture seule)")
         root.geometry("1040x680")
@@ -153,6 +237,12 @@ class RelaxNasApp:
     def _label(self, parent, text, font=None, color=FG, **kw) -> ctk.CTkLabel:
         return ctk.CTkLabel(parent, text=text, font=font or self.f_body, text_color=color, **kw)
 
+    def _help_badge(self, parent: tk.Misc, text: str) -> ctk.CTkLabel:
+        badge = ctk.CTkLabel(parent, text="?", width=20, height=20, corner_radius=10,
+                             fg_color=SURFACE_HI, text_color=FG_DIM, font=self.f_caps)
+        tip(badge, text)
+        return badge
+
     def _clear(self) -> None:
         for widget in self.container.winfo_children():
             widget.destroy()
@@ -185,6 +275,10 @@ class RelaxNasApp:
                 row=row, column=0, columnspan=2, sticky="w", pady=(10, 4))
 
         caption(0, "ADRESSE DU NAS")
+        self._help_badge(inner, "L'adresse du NAS sur ton réseau, par exemple 192.168.1.6. "
+                         "Tu la trouves sur find.synology.com ou dans Synology Assistant. "
+                         "Le petit champ à droite est le port : laisse-le vide en cas de doute."
+                         ).grid(row=0, column=1, sticky="e", pady=(10, 4))
         self.ent_host = self._entry(inner, "192.168.1.6")
         self.ent_host.grid(row=1, column=0, sticky="ew", padx=(0, 10))
         self.ent_port = self._entry(inner, "5001")
@@ -192,10 +286,16 @@ class RelaxNasApp:
         self.ent_port.grid(row=1, column=1, sticky="e")
 
         caption(2, "COMPTE ADMINISTRATEUR")
+        self._help_badge(inner, "Un compte qui fait partie du groupe « administrators » du NAS. "
+                         "RelaxNAS ne fait que lire : rien n'est modifié."
+                         ).grid(row=2, column=1, sticky="e", pady=(10, 4))
         self.ent_user = self._entry(inner, "admin")
         self.ent_user.grid(row=3, column=0, columnspan=2, sticky="ew")
 
         caption(4, "MOT DE PASSE")
+        self._help_badge(inner, "Le mot de passe n'est jamais enregistré. Attention : plusieurs "
+                         "erreurs de suite peuvent bloquer ton adresse sur le NAS (blocage automatique)."
+                         ).grid(row=4, column=1, sticky="e", pady=(10, 4))
         pw_row = ctk.CTkFrame(inner, fg_color="transparent")
         pw_row.grid(row=5, column=0, columnspan=2, sticky="ew")
         pw_row.grid_columnconfigure(0, weight=1)
@@ -214,10 +314,16 @@ class RelaxNasApp:
         self.var_insecure = tk.BooleanVar(value=bool(insecure))
         switch_style = dict(progress_color=ACCENT, button_color=FG, button_hover_color=FG_DIM,
                             fg_color=BORDER, text_color=FG, font=self.f_body)
-        ctk.CTkSwitch(opts, text="HTTPS", variable=self.var_https,
-                      command=self._on_https_toggle, **switch_style).pack(side="left", padx=(0, 22))
-        ctk.CTkSwitch(opts, text="Certificat auto-signé", variable=self.var_insecure,
-                      **switch_style).pack(side="left")
+        tip(ctk.CTkSwitch(opts, text="HTTPS", variable=self.var_https,
+                          command=self._on_https_toggle, **switch_style),
+            "Connexion chiffrée : le mot de passe ne circule pas en clair. "
+            "À laisser activé, sauf si le NAS n'accepte pas le HTTPS (port 5000).",
+            ).pack(side="left", padx=(0, 22))
+        tip(ctk.CTkSwitch(opts, text="Certificat auto-signé", variable=self.var_insecure,
+                          **switch_style),
+            "La plupart des NAS utilisent leur propre certificat, que Windows ne reconnaît pas. "
+            "Active cette option si la connexion échoue à cause du certificat.",
+            ).pack(side="left")
 
         self.btn_connect = self._primary(inner, "Lire le NAS", self._connect)
         self.btn_connect.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(22, 0))
@@ -331,6 +437,7 @@ class RelaxNasApp:
             or sorted({n for m in self.current["groups"].values() for n in m}),
         }
         self.shares = [s for s in (snapshot.get("shares", {}) or {}).get("shares", []) if s.get("name")]
+        self.findings = run_audit(snapshot)
         self.kind = "users"
         self._screen_matrix()
 
@@ -352,12 +459,54 @@ class RelaxNasApp:
         self._label(ident, info.get("hostname", "NAS"), font=self.f_h2).pack(anchor="w")
         self._label(ident, f"{info.get('model', '')} · {info.get('version_string', '')}",
                     font=self.f_small, color=FG_DIM).pack(anchor="w")
-        self._secondary(top, "Changer de NAS", self._change_nas, height=34).pack(
+        tip(self._secondary(top, "Changer de NAS", self._change_nas, height=34),
+            "Lire un autre NAS. Celui-ci reste en mémoire : un bouton permet d'y revenir.").pack(
             side="right", padx=18)
         self._stats(top).pack(side="right", padx=6)
 
-        body = ctk.CTkFrame(self.container, fg_color=BG)
-        body.pack(fill="both", expand=True, padx=16, pady=16)
+        tabs = ctk.CTkFrame(self.container, fg_color=BG)
+        tabs.pack(fill="x", padx=16, pady=(14, 0))
+        self.view_seg = ctk.CTkSegmentedButton(
+            tabs, values=list(VIEWS.values()), command=self._on_view,
+            selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
+            unselected_color=SURFACE, unselected_hover_color=SURFACE_HI,
+            fg_color=SURFACE, text_color=FG, font=self.f_body, corner_radius=10, height=36,
+        )
+        self.view_seg.set(VIEWS[self.view])
+        self.view_seg.pack(side="left")
+        counts = count_by_status(self.findings)
+        if counts["risk"] or counts["warn"]:
+            alert = self._label(
+                tabs, f"  {counts['risk']} risqué(s) · {counts['warn']} à améliorer",
+                font=self.f_small, color=DANGER if counts["risk"] else WARN)
+            alert.pack(side="left", padx=10)
+
+        self.foot = ctk.CTkFrame(self.container, fg_color=SURFACE, corner_radius=0, height=64)
+        self.foot.pack(fill="x", side="bottom")
+        self.foot.pack_propagate(False)
+        self.body = ctk.CTkFrame(self.container, fg_color=BG)
+        self.body.pack(fill="both", expand=True, padx=16, pady=(12, 16))
+        self._build_view()
+
+    def _on_view(self, value: str) -> None:
+        self.view = next(k for k, v in VIEWS.items() if v == value)
+        self.view_seg.set(value)
+        self._build_view()
+
+    def _build_view(self) -> None:
+        for frame in (self.body, self.foot):
+            for widget in frame.winfo_children():
+                widget.destroy()
+        if self.view == "security":
+            self._build_security()
+        else:
+            self._build_rights()
+
+    # ---------------------------------------------------------------- droits
+
+    def _build_rights(self) -> None:
+        body = self.body
+        body.grid_columnconfigure(0, weight=0)
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
@@ -390,26 +539,109 @@ class RelaxNasApp:
         cols = ctk.CTkFrame(main, fg_color="transparent")
         cols.pack(fill="x", padx=20, pady=(12, 2))
         cols.grid_columnconfigure(0, weight=1)
+        col_help = (
+            "Les dossiers partagés du NAS, tels qu'ils apparaissent sur le réseau.",
+            "Lecture : la personne peut ouvrir et copier les fichiers, sans rien modifier.",
+            "Écriture : la personne peut aussi ajouter, modifier et supprimer des fichiers. "
+            "Cocher l'écriture coche automatiquement la lecture.",
+        )
         for col, text in enumerate(("DOSSIER PARTAGÉ", "LECTURE", "ÉCRITURE")):
-            self._label(cols, text, font=self.f_caps, color=FG_MUTED,
-                        width=0 if col == 0 else 90).grid(row=0, column=col, sticky="w")
+            tip(self._label(cols, text, font=self.f_caps, color=FG_MUTED,
+                            width=0 if col == 0 else 90), col_help[col]).grid(row=0, column=col, sticky="w")
         self.share_list = ctk.CTkScrollableFrame(
             main, fg_color="transparent", scrollbar_button_color=BORDER,
             scrollbar_button_hover_color=FG_MUTED)
         self.share_list.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self._build_share_rows()
 
-        foot = ctk.CTkFrame(self.container, fg_color=SURFACE, corner_radius=0, height=64)
-        foot.pack(fill="x", side="bottom")
-        foot.pack_propagate(False)
+        foot = self.foot
         self.lbl_changed = self._label(foot, "Aucun changement", color=FG_DIM)
         self.lbl_changed.pack(side="left", padx=20)
-        self._primary(foot, "Voir le plan (dry-run)", self._show_plan, width=200).pack(
-            side="right", padx=(8, 18))
-        self._secondary(foot, "Enregistrer l'instantané", self._save_json, width=190).pack(
-            side="right")
+        tip(self._primary(foot, "Voir le plan (dry-run)", self._show_plan, width=200),
+            "Affiche la liste de ce qui changerait sur le NAS. Rien n'est appliqué : "
+            "c'est une simulation.").pack(side="right", padx=(8, 18))
+        tip(self._secondary(foot, "Enregistrer l'instantané", self._save_json, width=190),
+            "Enregistre tout ce qui a été lu sur le NAS dans un fichier JSON, avec le bilan "
+            "de sécurité. Ce fichier contient les noms des comptes : garde-le pour toi.").pack(side="right")
 
         self._fill_entities()
+
+    # -------------------------------------------------------------- sécurité
+
+    def _build_security(self) -> None:
+        counts = count_by_status(self.findings)
+        body = self.body
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(1, weight=0)
+        body.grid_rowconfigure(0, weight=1)
+
+        main = self._card(body)
+        main.grid(row=0, column=0, sticky="nsew")
+        head = ctk.CTkFrame(main, fg_color="transparent")
+        head.pack(fill="x", padx=20, pady=(16, 6))
+        self._label(head, "Bilan de sécurité", font=self.f_h1).pack(anchor="w")
+        self._label(head, "Lecture seule : RelaxNAS indique quoi améliorer, sans rien modifier. "
+                    "Survole les « ? » pour comprendre chaque point.",
+                    font=self.f_small, color=FG_DIM).pack(anchor="w")
+
+        chips = ctk.CTkFrame(main, fg_color="transparent")
+        chips.pack(fill="x", padx=20, pady=(8, 4))
+        chip_help = {
+            "risk": "Points à corriger en priorité.",
+            "warn": "Points qui fonctionnent, mais qu'il vaut mieux améliorer.",
+            "ok": "Points déjà bien réglés.",
+            "info": "Simples informations, sans reproche (par exemple la 2FA, qui reste un choix).",
+            "unknown": "Réglages que ce NAS n'a pas permis de lire.",
+        }
+        for status in ("risk", "warn", "ok", "info", "unknown"):
+            chip = ctk.CTkFrame(chips, fg_color=FIELD_BG, corner_radius=16)
+            chip.pack(side="left", padx=(0, 8))
+            tip(self._label(chip, f"{counts[status]}", font=self.f_bold,
+                            color=STATUS_COLORS[status]), chip_help[status]).pack(side="left", padx=(12, 4), pady=4)
+            tip(self._label(chip, STATUS_LABELS[status].lower(), font=self.f_small, color=FG_DIM),
+                chip_help[status]).pack(side="left", padx=(0, 12))
+
+        lst = ctk.CTkScrollableFrame(main, fg_color="transparent", scrollbar_button_color=BORDER,
+                                     scrollbar_button_hover_color=FG_MUTED)
+        lst.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+        for label, items in by_category(self.findings):
+            self._label(lst, label.upper(), font=self.f_caps, color=FG_MUTED).pack(
+                anchor="w", padx=12, pady=(12, 4))
+            for finding in items:
+                self._finding_row(lst, finding)
+
+        foot = self.foot
+        summary = (f"{counts['risk']} risqué(s) · {counts['warn']} à améliorer · "
+                   f"{counts['ok']} conforme(s)")
+        self._label(foot, summary, color=DANGER if counts["risk"] else WARN if counts["warn"] else OK_GREEN
+                    ).pack(side="left", padx=20)
+        tip(self._secondary(foot, "Enregistrer l'instantané", self._save_json, width=190),
+            "Enregistre la lecture du NAS et ce bilan dans un fichier JSON. "
+            "Ce fichier contient les noms des comptes : garde-le pour toi.").pack(side="right", padx=18)
+
+    def _finding_row(self, parent: tk.Misc, finding) -> None:
+        color = STATUS_COLORS.get(finding.status, FG_MUTED)
+        row = ctk.CTkFrame(parent, fg_color=FIELD_BG, corner_radius=10)
+        row.pack(fill="x", padx=6, pady=3)
+        row.grid_columnconfigure(1, weight=1)
+        bar = ctk.CTkFrame(row, fg_color=color, width=4, height=8, corner_radius=2)
+        bar.grid(row=0, column=0, rowspan=3, sticky="ns", padx=(8, 10), pady=10)
+        line = ctk.CTkFrame(row, fg_color="transparent")
+        line.grid(row=0, column=1, sticky="ew", pady=(8, 0))
+        self._label(line, finding.title, font=self.f_bold).pack(side="left")
+        pill = ctk.CTkFrame(line, fg_color=SURFACE_HI, corner_radius=8)
+        pill.pack(side="left", padx=8)
+        self._label(pill, STATUS_LABELS[finding.status], font=self.f_small, color=color).pack(padx=8, pady=1)
+        help_text = finding.help
+        if finding.where:
+            help_text += f"\n\nOù le régler dans DSM :\n{finding.where}"
+        self._help_badge(row, help_text).grid(row=0, column=2, sticky="ne", padx=12, pady=(8, 0))
+        self._label(row, finding.detail, font=self.f_small, color=FG_DIM, wraplength=640,
+                    justify="left").grid(row=1, column=1, columnspan=2, sticky="w",
+                                         pady=(0, 0 if finding.advice else 8))
+        if finding.advice:
+            self._label(row, f"→ {finding.advice}", font=self.f_small, color=FG, wraplength=640,
+                        justify="left").grid(row=2, column=1, columnspan=2, sticky="w", pady=(2, 8))
 
     def _change_nas(self) -> None:
         """Écran de connexion pré-rempli ; le NAS lu reste en mémoire (bouton retour)."""
@@ -430,7 +662,6 @@ class RelaxNasApp:
             (len(self.entities["users"]), "utilisateurs"),
             (len(self.entities["groups"]), "groupes"),
             (len(self.shares), "dossiers"),
-            (len(enabled), "services"),
         ):
             chip = ctk.CTkFrame(frame, fg_color=FIELD_BG, corner_radius=16)
             chip.pack(side="left", padx=4)
@@ -460,6 +691,8 @@ class RelaxNasApp:
                 command=lambda n=name: self._select(n),
             )
             btn.pack(fill="x", padx=4, pady=1)
+            if disabled:
+                tip(btn, "Ce compte est désactivé sur le NAS : il ne peut pas se connecter.")
             self.entity_buttons[name] = btn
         previous, self.selected = self.selected, None
         if names:
@@ -592,6 +825,7 @@ class RelaxNasApp:
         win.after(100, win.lift)
 
     def _save_json(self) -> None:
+        self.snapshot["security_report"] = [f.to_dict() for f in self.findings]
         path = save_snapshot(self.snapshot, Path("."))
         messagebox.showinfo("Instantané", f"Instantané enregistré :\n{path.resolve()}")
 

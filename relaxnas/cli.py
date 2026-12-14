@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import sys
 from pathlib import Path
 
 import urllib3
 
+from .audit import count_by_status, format_report, run_audit
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import SERVICE_ENABLE_KEYS, Inventory
@@ -50,6 +52,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Accepte le certificat HTTPS auto-signé du NAS",
     )
     parser.add_argument(
+        "--bilan",
+        action="store_true",
+        help="Affiche le bilan de sécurité détaillé (en lecture seule)",
+    )
+    parser.add_argument(
+        "--depuis",
+        type=Path,
+        default=None,
+        metavar="FICHIER.json",
+        help="Calcule le bilan à partir d'un instantané déjà enregistré, sans se connecter au NAS",
+    )
+    parser.add_argument(
         "--output",
         "-o",
         type=Path,
@@ -65,6 +79,19 @@ def run(args: argparse.Namespace) -> int:
 
         run_gui(host=args.host, port=args.port, user=args.user, insecure=args.insecure)
         return 0
+
+    if args.depuis is not None:
+        try:
+            snapshot = json.loads(args.depuis.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"[ERREUR] Lecture de {args.depuis} : {exc}", file=sys.stderr)
+            return 2
+        print(format_report(snapshot))
+        return 0
+
+    if not args.host:
+        print("[ERREUR] Indique l'adresse du NAS, par exemple : relaxnas 192.168.1.6", file=sys.stderr)
+        return 2
 
     account = args.user or input("Compte administrateur DSM : ")
     password = getpass.getpass("Mot de passe (non enregistré) : ")
@@ -103,8 +130,19 @@ def run(args: argparse.Namespace) -> int:
     finally:
         client.logout()
 
+    findings = run_audit(snapshot)
+    snapshot["security_report"] = [f.to_dict() for f in findings]
     path = save_snapshot(snapshot, args.output)
     print_summary(snapshot)
+    if args.bilan:
+        print()
+        print(format_report(snapshot, findings))
+    else:
+        counts = count_by_status(findings)
+        print(
+            f"\nBilan de sécurité : {counts['risk']} risqué(s), {counts['warn']} à améliorer, "
+            f"{counts['ok']} conforme(s). Détail : ajoute --bilan"
+        )
     print(f"\nInstantané enregistré : {path.resolve()}")
     return 0
 
@@ -165,8 +203,8 @@ def print_summary(snapshot: dict) -> None:
             print(f"  - {warn['section']} : {warn['error']}")
 
 
-def main() -> int:
-    return run(parse_args())
+def main(argv: list[str] | None = None) -> int:
+    return run(parse_args(argv))
 
 
 if __name__ == "__main__":

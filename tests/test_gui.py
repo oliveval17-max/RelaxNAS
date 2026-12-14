@@ -68,3 +68,34 @@ def test_change_nas_then_back_keeps_changes(root):
     app._screen_matrix()  # bouton « Revenir à … »
     assert app.selected == "pierre"
     assert app.desired["users"]["Photos"]["pierre"] == "rw"
+
+
+def test_gui_security_tab(root):
+    from relaxnas.gui import RelaxNasApp
+
+    snapshot = dict(SNAPSHOT, terminal={"enable_ssh": False, "enable_telnet": True})
+    app = RelaxNasApp(root)
+    app.load_snapshot(snapshot)
+    app._on_view("Bilan de sécurité")
+    root.update_idletasks()
+    assert app.view == "security"
+    statuses = {f.id: f.status for f in app.findings}
+    assert statuses["telnet"] == "risk"
+    assert statuses["account_admin"] == "ok"
+    app._on_view("Droits des dossiers")
+    assert app.view == "rights" and "Photos" in app.share_switches
+
+
+def test_tooltip_shows_and_hides(root):
+    import customtkinter as ctk
+
+    from relaxnas.gui import tip
+
+    button = ctk.CTkButton(root, text="x")
+    button.pack()
+    root.update()
+    tooltip = tip(button, "Aide")._relax_tooltip
+    tooltip._show()
+    assert tooltip.window is not None
+    tooltip._hide()
+    assert tooltip.window is None
