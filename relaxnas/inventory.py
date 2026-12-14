@@ -33,6 +33,30 @@ API_NAMES = [
     "SYNO.FileStation.List",
 ]
 
+# Lectures du bilan de sécurité. Toutes facultatives : une API absente ou refusée
+# est simplement notée dans meta.warnings, le bilan affiche alors « non vérifié ».
+# (clé de section, API, méthode, paramètres)
+SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
+    ("password_policy", "SYNO.Core.User.PasswordPolicy", "get", {}),
+    ("otp_policy", "SYNO.Core.OTP.EnforcePolicy", "get", {}),
+    ("web", "SYNO.Core.Web.DSM", "get", {}),
+    ("firewall", "SYNO.Core.Security.Firewall", "get", {}),
+    ("dos", "SYNO.Core.Security.DoS", "get", {}),
+    ("quickconnect", "SYNO.Core.QuickConnect", "get", {}),
+    ("upgrade", "SYNO.Core.Upgrade.Setting", "get", {}),
+    ("network", "SYNO.Core.Network", "get", {}),
+    ("interfaces", "SYNO.Core.Network.Interface", "list", {}),
+    ("ntp", "SYNO.Core.Region.NTP", "get", {}),
+    ("storage", "SYNO.Storage.CGI.Storage", "load_info", {}),
+    (
+        "admin_members",
+        "SYNO.Core.Group.Member",
+        "list",
+        {"group": "administrators", "offset": 0, "limit": -1},
+    ),
+]
+API_NAMES += [api for _key, api, _method, _params in SECURITY_READS if api not in API_NAMES]
+
 PREFERRED_VERSIONS = {
     "SYNO.Core.User": 5,
     "SYNO.Core.Group": 3,
@@ -223,6 +247,7 @@ class Inventory:
         self.collect_file_services()
         self.collect_terminal()
         self.collect_autoblock()
+        self.collect_security()
         return self.build_snapshot()
 
     def enrich_hostname(self) -> None:
@@ -391,6 +416,22 @@ class Inventory:
         self.sections["autoblock"] = (
             self.probe("autoblock", "SYNO.Core.Security.AutoBlock", "get") or {}
         )
+
+    def collect_security(self) -> None:
+        """Réglages utiles au bilan de sécurité ; aucune absence n'est une erreur."""
+        security: dict[str, Any] = {}
+        for key, api, method, params in SECURITY_READS:
+            if not self.client.has_api(api):
+                self.note_warning(f"security.{key}", f"API {api} non disponible sur ce DSM")
+                continue
+            version = self.version_for(api) or 1
+            try:
+                security[key] = self.client.call(api, method, version=version, params=params)
+            except DsmError as exc:
+                self.note_warning(f"security.{key}", str(exc))
+                if exc.code in SESSION_ERRORS:
+                    break
+        self.sections["security"] = security
 
     def build_snapshot(self) -> dict[str, Any]:
         snapshot = dict(self.sections)

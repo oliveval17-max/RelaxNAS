@@ -39,7 +39,7 @@ si nécessaire, sur le DS416play.
 
 ## Simplicité (en continu, à chaque version)
 
-- [ ] Infobulles sur l'interface actuelle (connexion, droits, plan)
+- [x] Infobulles sur l'interface actuelle (connexion, droits, plan)
 - [ ] Remplacer les termes techniques restants par des mots simples
 - [ ] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
 
@@ -51,18 +51,22 @@ si nécessaire, sur le DS416play.
 
 ## Bilan de sécurité (lecture seule)
 
-Faisable dès maintenant : aucune écriture, seulement de la lecture et des recommandations.
+Aucune écriture, seulement de la lecture et des recommandations. Première version livrée ; les noms de champs DSM restent à confirmer sur DS411 et DS415+ (les points non lus s'affichent « non vérifié »).
 
-- [ ] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
-- [ ] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
-- [ ] Mots de passe : règles de complexité, expiration, droit des utilisateurs à changer leur mot de passe
-- [ ] Accès : HTTPS imposé (redirection HTTP), ports par défaut, certificat
-- [ ] Protection : auto-block, pare-feu, protection DoS
-- [ ] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect, UPnP
-- [ ] Mises à jour : version de DSM, mises à jour automatiques
-- [ ] État des disques : santé SMART, état des volumes et du RAID, espace libre
-- [ ] Réseau et identité (lecture) : nom du NAS, IP fixe ou DHCP, groupe de travail Windows, heure et NTP
-- [ ] Onglet « Sécurité » dans l'interface graphique
+- [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
+- [x] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
+- [x] Mots de passe : règles de complexité
+- [ ] Mots de passe : expiration
+- [ ] Droit des utilisateurs à changer leur mot de passe (lecture à ajouter)
+- [x] Accès : HTTPS imposé (redirection HTTP), ports par défaut
+- [ ] Accès : certificat (validité, expiration)
+- [x] Protection : auto-block, pare-feu, protection DoS
+- [x] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect
+- [ ] Services exposés : UPnP (ouverture automatique de ports sur la box)
+- [x] Mises à jour : version de DSM, mises à jour automatiques
+- [x] État des disques : santé SMART, état des volumes et du RAID, espace libre
+- [x] Réseau et identité (lecture) : nom du NAS, IP fixe ou DHCP, groupe de travail Windows, heure et NTP
+- [x] Onglet « Sécurité » dans l'interface graphique
 - [ ] Rapport imprimable (PDF) de la configuration et du bilan, par NAS
 
 ## v0.3 : écrire en sécurité (droits des dossiers)

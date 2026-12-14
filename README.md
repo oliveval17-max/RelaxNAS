@@ -6,7 +6,7 @@ Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'ou
 
 ## Garanties de sécurité
 
-- **Lecture seule imposée par le code** : seules les méthodes `list`, `list_share`, `get`, `getinfo`, `load` et `query` passent (plus `login`/`logout`). Toute autre méthode est refusée avant envoi au NAS.
+- **Lecture seule imposée par le code** : seules les méthodes `list`, `list_share`, `get`, `getinfo`, `load`, `load_info` et `query` passent (plus `login`/`logout`). Toute autre méthode est refusée avant envoi au NAS.
 - **Aucun accès aux fichiers** : la configuration du NAS est lue, jamais le contenu des dossiers.
 - **Mot de passe** : demandé à la volée, envoyé en POST (jamais dans l'URL), gardé en mémoire, jamais écrit sur disque.
 - **Déconnexion propre** : la session API est fermée à la fin de la lecture.
@@ -67,6 +67,19 @@ droits des **utilisateurs et des groupes** sur chaque dossier partagé
 (lecture/écriture à cocher), puis plan **dry-run** des différences.
 Aucune modification du NAS : l'application du profil arrivera en v0.3, après
 récapitulatif validé.
+
+### Bilan de sécurité (lecture seule)
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --bilan          # lecture du NAS + bilan détaillé
+python -m relaxnas --depuis relaxnas_snapshot_xxx.json     # bilan d'un instantané déjà enregistré
+```
+
+Chaque point est classé **risqué**, **à améliorer**, **conforme**, **information**
+ou **non vérifié**, avec une explication simple et l'endroit où le régler dans DSM.
+La 2FA est toujours une simple information : RelaxNAS ne l'impose jamais.
+Dans l'interface graphique : onglet **Bilan de sécurité** ; survoler les « ? »
+affiche l'explication de chaque point.
 
 ## L'instantané JSON
 
