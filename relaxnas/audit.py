@@ -256,7 +256,8 @@ def check_ports(snapshot: dict) -> Finding:
 def check_autoblock(snapshot: dict) -> Finding:
     help_text = ("Le blocage automatique bannit une adresse après plusieurs mots de passe faux. "
                  "C'est la protection principale contre ceux qui essaient de deviner un mot de passe.")
-    where = "Panneau de configuration → Sécurité → Protection → Blocage automatique"
+    where = ("Panneau de configuration → Sécurité → onglet « Compte » → Blocage auto (DSM 6) "
+             "ou onglet « Protection » → Blocage automatique (DSM 7)")
     data = snapshot.get("autoblock")
     value = as_bool(find(data, "enable", "enabled", "enable_autoblock")) if data else None
     if value is None:
