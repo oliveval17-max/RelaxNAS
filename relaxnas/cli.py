@@ -22,7 +22,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="relaxnas",
         description=(
             "RelaxNAS : inventaire en lecture seule de la configuration "
-            "d'un NAS Synology (DSM 7.x). Ne modifie rien sur le NAS."
+            "d'un NAS Synology (DSM 6.2 et 7.x). Ne modifie rien sur le NAS."
         ),
     )
     parser.add_argument(
@@ -78,7 +78,6 @@ def run(args: argparse.Namespace) -> int:
         scheme=args.scheme,
         verify=not args.insecure,
     )
-    client.otp_provider = lambda: input("Code 2FA demandé en cours de session : ").strip()
     inventory = Inventory(client)
 
     try:
@@ -110,6 +109,17 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
+def account_state(expired) -> str:
+    """DSM renvoie « expired » sous forme de texte : "normal" (actif),
+    "now" (désactivé) ou une date d'expiration. Un simple test de vérité
+    affichait donc tous les comptes comme désactivés."""
+    if expired is True or (isinstance(expired, str) and expired.lower() == "now"):
+        return " [désactivé]"
+    if isinstance(expired, str) and expired and expired.lower() != "normal":
+        return f" [expire le {expired}]"
+    return ""
+
+
 def print_summary(snapshot: dict) -> None:
     info = snapshot.get("dsm_info", {}) or {}
     print("\n=== Résumé ===")
@@ -123,7 +133,7 @@ def print_summary(snapshot: dict) -> None:
     print(f"Utilisateurs    : {len(users)}")
     for user in users:
         name = user.get("name", "?")
-        expired = " [désactivé]" if user.get("expired") else ""
+        expired = account_state(user.get("expired"))
         print(f"  - {name}{expired}")
     print(f"Groupes         : {len(groups)}")
     for group in groups:

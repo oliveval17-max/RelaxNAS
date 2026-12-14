@@ -1,4 +1,12 @@
-"""Codes d'erreur de l'API DSM, traduits en messages compréhensibles."""
+"""Codes d'erreur de l'API DSM, traduits en messages compréhensibles.
+
+Attention : les codes 400 à 410 n'ont ce sens que pour SYNO.API.Auth.
+Sur une autre API, un 403 n'est PAS une demande de code 2FA.
+"""
+
+from __future__ import annotations
+
+AUTH_API = "SYNO.API.Auth"
 
 AUTH_ERRORS = {
     400: "Compte inexistant ou mot de passe incorrect",
@@ -26,9 +34,11 @@ GENERIC_ERRORS = {
 }
 
 
-def friendly_error(code: int, default: str = "Erreur DSM") -> str:
-    if code in AUTH_ERRORS:
+def friendly_error(code: int, api: str | None = None, default: str = "Erreur DSM") -> str:
+    if api == AUTH_API and code in AUTH_ERRORS:
         return AUTH_ERRORS[code]
     if code in GENERIC_ERRORS:
         return GENERIC_ERRORS[code]
+    if code == 403:
+        return "Appel refusé par DSM (code 403, pas une demande 2FA)"
     return f"{default} (code {code})"
