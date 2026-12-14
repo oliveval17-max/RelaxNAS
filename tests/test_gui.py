@@ -51,3 +51,20 @@ def test_gui_matrix_and_plan(root):
     labels = [a["label"] for a in app.plan_actions()]
     assert any("pierre" in l and "lecture seule → lecture/écriture" in l for l in labels)
     assert any("groupe users" in l and "→ aucun" in l for l in labels)
+
+
+def test_change_nas_then_back_keeps_changes(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.last_login = {"host": "192.168.1.145", "port": "", "user": "Gardien", "https": True, "insecure": True}
+    app.load_snapshot(SNAPSHOT)
+    app._select("pierre")
+    app.share_switches["Photos"]["rw"].toggle()
+    app._change_nas()
+    root.update_idletasks()
+    assert app.ent_host.get() == "192.168.1.145"
+    assert app.ent_user.get() == "Gardien"
+    app._screen_matrix()  # bouton « Revenir à … »
+    assert app.selected == "pierre"
+    assert app.desired["users"]["Photos"]["pierre"] == "rw"

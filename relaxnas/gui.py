@@ -77,6 +77,7 @@ class RelaxNasApp:
         self.selected: str | None = None
         self.entity_buttons: dict[str, ctk.CTkButton] = {}
         self.share_switches: dict[str, dict[str, ctk.CTkCheckBox]] = {}
+        self.last_login: dict[str, Any] = {}
 
         root.title("RelaxNAS — configuration DSM (lecture seule)")
         root.geometry("1040x680")
@@ -164,6 +165,11 @@ class RelaxNasApp:
         wrap = ctk.CTkFrame(self.container, fg_color=BG)
         wrap.place(relx=0.5, rely=0.5, anchor="center")
 
+        if self.snapshot:
+            name = (self.snapshot.get("dsm_info") or {}).get("hostname") or "NAS"
+            self._secondary(self.container, f"←  Revenir à {name}", self._screen_matrix,
+                            height=34).place(x=18, y=16)
+
         self._logo(wrap)
         self._label(wrap, "Lecture de la configuration — aucune modification du NAS",
                     color=FG_DIM).pack(pady=(6, 18))
@@ -204,7 +210,7 @@ class RelaxNasApp:
 
         opts = ctk.CTkFrame(inner, fg_color="transparent")
         opts.grid(row=6, column=0, columnspan=2, sticky="w", pady=(18, 0))
-        self.var_https = tk.BooleanVar(value=True)
+        self.var_https = tk.BooleanVar(value=self.last_login.get("https", True))
         self.var_insecure = tk.BooleanVar(value=bool(insecure))
         switch_style = dict(progress_color=ACCENT, button_color=FG, button_hover_color=FG_DIM,
                             fg_color=BORDER, text_color=FG, font=self.f_body)
@@ -229,6 +235,7 @@ class RelaxNasApp:
                 entry.insert(0, value)
         for entry in (self.ent_host, self.ent_port, self.ent_user, self.ent_pass):
             entry.bind("<Return>", lambda e: self._connect(), add="+")
+        self._on_https_toggle()
         (self.ent_pass if host and user else self.ent_host).focus_set()
 
     def _toggle_password(self) -> None:
@@ -272,6 +279,8 @@ class RelaxNasApp:
             except ImportError:
                 pass
 
+        self.last_login = {"host": host, "port": port_text, "user": account,
+                           "https": self.var_https.get(), "insecure": self.var_insecure.get()}
         self._set_busy(True, f"Connexion à {host}…")
         client = DsmClient(host=host, port=int(port_text) if port_text else None,
                            scheme=scheme, verify=not self.var_insecure.get())
@@ -343,7 +352,7 @@ class RelaxNasApp:
         self._label(ident, info.get("hostname", "NAS"), font=self.f_h2).pack(anchor="w")
         self._label(ident, f"{info.get('model', '')} · {info.get('version_string', '')}",
                     font=self.f_small, color=FG_DIM).pack(anchor="w")
-        self._secondary(top, "Changer de NAS", self._screen_connexion, height=34).pack(
+        self._secondary(top, "Changer de NAS", self._change_nas, height=34).pack(
             side="right", padx=18)
         self._stats(top).pack(side="right", padx=6)
 
@@ -402,6 +411,16 @@ class RelaxNasApp:
 
         self._fill_entities()
 
+    def _change_nas(self) -> None:
+        """Écran de connexion pré-rempli ; le NAS lu reste en mémoire (bouton retour)."""
+        last = self.last_login
+        self._screen_connexion(
+            host=last.get("host"),
+            port=int(last["port"]) if str(last.get("port") or "").isdigit() else None,
+            user=last.get("user"),
+            insecure=last.get("insecure", False),
+        )
+
     def _stats(self, parent: tk.Misc) -> ctk.CTkFrame:
         frame = ctk.CTkFrame(parent, fg_color="transparent")
         services = self.snapshot.get("services", {}) or {}
@@ -442,9 +461,9 @@ class RelaxNasApp:
             )
             btn.pack(fill="x", padx=4, pady=1)
             self.entity_buttons[name] = btn
-        self.selected = None
+        previous, self.selected = self.selected, None
         if names:
-            self._select(names[0])
+            self._select(previous if previous in names else names[0])
         else:
             self.lbl_title.configure(text=KINDS[self.kind])
             self._sync_switches()
