@@ -1,4 +1,18 @@
+# Python
 __pycache__/
 *.pyc
-relaxnas_snapshot_*.json
+*.egg-info/
+build/
+dist/
 .venv/
+.pytest_cache/
+
+# Instantanés : contiennent des noms d'utilisateurs, ne jamais publier
+relaxnas_snapshot_*.json
+
+# Éditeurs et système
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

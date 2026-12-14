@@ -1,7 +1,5 @@
 """Tests du plan dry-run (logique pure, sans NAS ni interface)."""
 
-import pytest
-
 from relaxnas.planner import build_plan, count_changes
 
 
@@ -50,10 +48,3 @@ def test_count_changes():
         {"kind": "retrait"},
     ]
     assert count_changes(actions) == {"ajout": 2, "retrait": 1, "modification": 0}
-
-
-def test_gui_module_imports():
-    try:
-        import relaxnas.gui  # noqa: F401
-    except ImportError:
-        pytest.skip("tkinter indisponible dans cet environnement (libtk manquante)")

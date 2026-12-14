@@ -1,6 +1,6 @@
 # RelaxNAS
 
-Prototype d'inventaire **en lecture seule** de la configuration d'un NAS Synology (DSM 7.x).
+Prototype d'inventaire **en lecture seule** de la configuration d'un NAS Synology (DSM 6.2 et 7.x).
 
 Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'outil sait **lire** ce qui existe déjà — utilisateurs, groupes, dossiers partagés, services (SMB, NFS, FTP…), SSH, auto-block — et l'exporter en instantané JSON.
 
@@ -36,6 +36,7 @@ Le mot de passe administrateur est demandé après le lancement.
 
 ```bash
 python -m relaxnas --gui
+python -m relaxnas 192.168.1.6 --gui --insecure --user admin   # champs pré-remplis
 ```
 
 Interface CustomTkinter (thème sombre, palette RelaxNAS) : connexion au NAS,
