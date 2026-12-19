@@ -499,7 +499,7 @@ class Inventory:
                 )
             except DsmError as exc:
                 self.note_warning("security.users_detail", str(exc))
-                if exc.code in SESSION_ERRORS:
+                if exc.code in SESSION_ERRORS or exc.kind is not None:
                     break
         return details
 
