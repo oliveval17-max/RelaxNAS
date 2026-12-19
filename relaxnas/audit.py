@@ -15,6 +15,7 @@ donne « non vérifié », jamais un faux « conforme ».
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -159,8 +160,9 @@ def dsm_major(snapshot: dict) -> int | None:
     for value in (info.get("version_string"), info.get("version"), info.get("productversion")):
         if isinstance(value, str):
             digits = value.replace("DSM", "").strip()
-            if digits[:1].isdigit():
-                return int(digits[:1])
+            match = re.match(r"^(\d+)", digits)
+            if match:
+                return int(match.group(1))
     major = as_int(info.get("major"))
     return major
 

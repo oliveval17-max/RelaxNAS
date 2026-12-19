@@ -306,7 +306,10 @@ class Inventory:
 
         by_target: dict[str, dict[str, Any]] = {t: {} for t in PERMISSION_TARGETS}
         failures: list[str] = []
+        session_dead = False
         for share in shares:
+            if session_dead:
+                break
             name = share["name"]
             for target in PERMISSION_TARGETS:
                 full = {
@@ -332,6 +335,7 @@ class Inventory:
                 except DsmError as exc:
                     failures.append(f"{name}/{target}: {exc}")
                     if exc.code in SESSION_ERRORS:
+                        session_dead = True
                         break
 
         sections = {
@@ -495,7 +499,8 @@ class Inventory:
                 )
             except DsmError as exc:
                 self.note_warning("security.users_detail", str(exc))
-                break
+                if exc.code in SESSION_ERRORS:
+                    break
         return details
 
     def _dos_per_adapter(self, api: str, version: int, interfaces: Any) -> Any:

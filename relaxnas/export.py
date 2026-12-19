@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def snapshot_filename(host: str, now: datetime | None = None) -> str:
-    now = now or datetime.now()
+    now = now or datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%d_%H%M%S")
     safe_host = host.replace(":", "-").replace("/", "-")
     return f"relaxnas_snapshot_{safe_host}_{stamp}.json"
