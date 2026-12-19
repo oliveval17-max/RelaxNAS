@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 import tkinter as tk
+from dataclasses import astuple
 from pathlib import Path
 from tkinter import messagebox
 from typing import Any
@@ -19,7 +20,7 @@ from typing import Any
 import customtkinter as ctk
 
 from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
-from .connect import WRONG_PASSWORD, LoginGuard, find_nas
+from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from .dsm_client import DsmError
 from .export import save_snapshot
 from .inventory import Inventory
@@ -292,6 +293,7 @@ class RelaxNasApp:
         caption(0, "ADRESSE DU NAS")
         self._help_badge(inner, "L'adresse du NAS sur ton réseau, par exemple 192.168.1.6. "
                          "Tu la trouves sur find.synology.com ou dans Synology Assistant. "
+                         "Tu peux aussi coller l'adresse copiée du navigateur. "
                          "Le petit champ à droite est le port : laisse-le vide, RelaxNAS le trouve tout seul."
                          ).grid(row=0, column=1, sticky="e", pady=(10, 4))
         self.ent_host = self._entry(inner, "192.168.1.6")
@@ -364,7 +366,11 @@ class RelaxNasApp:
 
     def _refresh_connect_button(self) -> None:
         """Le bouton reste grisé tant qu'on vise le même NAS et le même compte bloqués."""
-        host, account = self.ent_host.get().strip(), self.ent_user.get().strip()
+        account = self.ent_user.get().strip()
+        try:
+            host = parse_address(self.ent_host.get()).host
+        except DsmError:
+            host = ""
         blocked = bool(host and account) and self.guard.blocked(host, account)
         self.btn_connect.configure(state="disabled" if blocked else "normal")
 
@@ -397,10 +403,19 @@ class RelaxNasApp:
             self._set_busy(False, "Adresse, compte et mot de passe requis.", error=True)
             return
         port_text = self.ent_port.get().strip()
-        if port_text and not port_text.isdigit():
+        if port_text and not port_text.isdecimal():
             self._set_busy(False, "Le port doit être un nombre.", error=True)
             return
         scheme = "https" if self.var_https.get() else "http"
+        port = int(port_text) if port_text else None
+        # Port vide + HTTPS : détection automatique (HTTPS d'abord, puis HTTP).
+        wanted_scheme = None if (port is None and scheme == "https") else scheme
+        typed_host = host
+        try:
+            host, port, wanted_scheme = astuple(parse_address(typed_host, port, wanted_scheme))
+        except DsmError as exc:
+            self._set_busy(False, str(exc), error=True)
+            return
         if self.var_insecure.get():
             try:
                 import urllib3
@@ -409,15 +424,12 @@ class RelaxNasApp:
             except ImportError:
                 pass
 
-        self.last_login = {"host": host, "port": port_text, "user": account,
+        self.last_login = {"host": typed_host, "port": port_text, "user": account,
                            "https": self.var_https.get(), "insecure": self.var_insecure.get()}
         if self.guard.blocked(host, account):
             self._set_busy(False, self.guard.message(host, account), error=True)
             return
         self._set_busy(True, f"Recherche du NAS {host}…")
-        port = int(port_text) if port_text else None
-        # Port vide + HTTPS : détection automatique (HTTPS 5001, puis HTTP 5000).
-        wanted_scheme = None if (port is None and scheme == "https") else scheme
         verify = not self.var_insecure.get()
         self._pending = (host, account)
 

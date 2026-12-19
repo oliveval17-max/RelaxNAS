@@ -28,12 +28,17 @@ INFO_PATHS = ("query.cgi", "entry.cgi")
 AUTH_PATHS = ("entry.cgi", "auth.cgi")
 API_NOT_FOUND = 102
 
+# Réponse en clair à une demande HTTPS (ex. port 5000) : ce n'est pas un certificat refusé.
+NOT_TLS_MARKS = ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
+
 
 class DsmError(RuntimeError):
     """Erreur DSM ou réseau.
 
     `code` : code d'erreur DSM, s'il y en a un.
-    `kind` : nature d'une erreur réseau : "ssl", "timeout", "unreachable" ou "not_dsm".
+    `kind` : nature d'une erreur réseau : "ssl" (certificat refusé), "not_tls" (le port
+    répond, mais pas en HTTPS), "timeout", "unreachable" ou "not_dsm" ; "address" pour une
+    adresse mal tapée.
     """
 
     def __init__(self, message: str, code: int | None = None, kind: str | None = None):
@@ -164,6 +169,9 @@ class DsmClient:
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)
         except requests.exceptions.SSLError as exc:
+            if any(mark in str(exc).upper().replace(" ", "_") for mark in NOT_TLS_MARKS):
+                raise DsmError("Ce port ne répond pas en connexion sécurisée (HTTPS).",
+                               kind="not_tls") from exc
             raise DsmError(
                 "Le certificat HTTPS du NAS n'est pas reconnu. "
                 "Active l'option « Accepter le certificat du NAS » (--insecure en ligne de commande).",

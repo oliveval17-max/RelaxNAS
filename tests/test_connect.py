@@ -1,8 +1,11 @@
 """Assistant de connexion : détection du port, certificat, limite des essais."""
 
+import socket
+import threading
+
 import pytest
 
-from relaxnas.connect import LoginGuard, candidates, find_nas
+from relaxnas.connect import Address, LoginGuard, candidates, find_nas, parse_address
 from relaxnas.dsm_client import DsmError
 
 
@@ -118,3 +121,70 @@ def test_cli_stops_after_two_wrong_passwords(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr()
     assert "Il te reste 1 essai" in out.out
     assert "s'arrête" in out.err
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("192.168.1.6", Address("192.168.1.6")),
+    ("  192.168.1.6  ", Address("192.168.1.6")),
+    ("192.168.1.6:5001", Address("192.168.1.6", 5001)),
+    ("192.168.1.6:", Address("192.168.1.6")),
+    ("192.168.1.6/", Address("192.168.1.6")),
+    ("https://192.168.1.6:5001/#/signin", Address("192.168.1.6", 5001, "https")),
+    ("HTTPS://nas.local", Address("nas.local", None, "https")),
+    ("http://192.168.1.6:5000", Address("192.168.1.6", 5000)),  # HTTPS reste essayé d'abord
+    ("mon-nas", Address("mon-nas")),
+    ("fe80::1", Address("[fe80::1]")),
+    ("[fe80::1]:5001", Address("[fe80::1]", 5001)),
+])
+def test_parse_address(text, expected):
+    assert parse_address(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "", "   ", "https://", "ftp://nas", "192.168.1", "192.168.1.600", "192,168,1,6", "a..b",
+    "mon nas", "nas:abc", "nas:0", "nas:70000", "1:2:3", "moi@nas",
+])
+def test_parse_address_explains_mistakes(text):
+    with pytest.raises(DsmError, match="Exemple d'adresse") as err:
+        parse_address(text)
+    assert err.value.kind == "address"
+
+
+def test_parse_address_with_other_fields():
+    assert parse_address("nas:5001", port=5001).port == 5001
+    with pytest.raises(DsmError, match="Deux ports différents"):
+        parse_address("nas:5001", port=5000)
+    # « https:// » tapé dans l'adresse n'est jamais affaibli par une option
+    assert parse_address("https://nas", scheme="http").scheme == "https"
+    assert parse_address("nas", scheme="http").scheme == "http"
+
+
+def test_http_port_in_address_is_reported_as_unencrypted(nas):
+    nas.behaviour = {("https", 5000): "not_tls", ("http", 5000): "ok"}
+    found = find_nas("nas", port=5000)
+    assert found.scheme == "http"
+    assert "sans chiffrement" in found.note
+
+
+def test_https_on_plain_port_is_not_a_certificate_problem():
+    """Vrai échange réseau local : un port HTTP interrogé en HTTPS donne « not_tls »."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        def answer():
+            conn, _ = server.accept()
+            with conn:
+                conn.recv(4096)
+                conn.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+
+        thread = threading.Thread(target=answer, daemon=True)
+        thread.start()
+        with pytest.raises(DsmError, match="pas en connexion sécurisée") as err:
+            find_nas("127.0.0.1", port=server.getsockname()[1], scheme="https")
+        thread.join(5)
+    assert err.value.kind == "not_tls"
+
+
+def test_cli_explains_bad_address(capsys):
+    from relaxnas.cli import parse_args, run
+
+    assert run(parse_args(["192.168.1.600"])) == 2
+    assert "quatre nombres" in capsys.readouterr().err

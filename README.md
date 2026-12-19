@@ -47,7 +47,8 @@ Dans les exemples suivants, remplacer `python` par `py` (Windows) ou `.venv/bin/
 python -m relaxnas 192.168.1.6 --insecure
 ```
 
-- `192.168.1.6` : adresse locale du NAS
+- `192.168.1.6` : adresse locale du NAS. `192.168.1.6:5001` et l'adresse copiée du navigateur
+  (`https://192.168.1.6:5001/`) marchent aussi, dans l'interface graphique également.
 - `--insecure` : à utiliser si le NAS a un certificat HTTPS auto-signé (cas par défaut en local). Sans cette option, il faut que le certificat soit validé par ton PC.
 - Par défaut HTTPS sur le port 5001. Si ton NAS n'a pas le HTTPS activé : `--scheme http --port 5000`.
 
