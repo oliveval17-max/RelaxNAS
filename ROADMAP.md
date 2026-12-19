@@ -62,19 +62,20 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - **DSM 7 : validé** sur le DS415+ (DSM 7.1.1) le 19/12/2026, depuis Linux Mint : 22 points sur 22 lus ; SMB, blocage automatique, DoS et pare-feu vérifiés dans l'interface DSM.
 
 - [x] Validation sur DS415+ (DSM 7)
-- [x] Chemins vérifiés : blocage automatique (DSM 6 et 7), protection DoS, pare-feu, SMB (DSM 7)
+- [x] Compléments validés sur le DS415+ (DSM 7.1.1) le 19/12/2026 : 26 points sur 26 lus ; droit de changer son mot de passe et date du certificat vérifiés dans DSM
+- [x] Chemins vérifiés : blocage automatique (DSM 6 et 7), protection DoS, pare-feu, SMB (DSM 7), certificat, droit de changer son mot de passe (DSM 7)
 - [ ] Vérifier les autres chemins de menus indiqués par le bilan
 
 - [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
 - [x] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
 - [x] Mots de passe : règles de complexité
-- [ ] Mots de passe : expiration
-- [ ] Droit des utilisateurs à changer leur mot de passe (lecture à ajouter)
+- [x] Mots de passe : expiration
+- [x] Droit des utilisateurs à changer leur mot de passe (lu compte par compte)
 - [x] Accès : HTTPS imposé (redirection HTTP), ports par défaut
-- [ ] Accès : certificat (validité, expiration)
+- [x] Accès : certificat (validité, expiration)
 - [x] Protection : auto-block, pare-feu, protection DoS
 - [x] Services exposés : SSH, Telnet, FTP non chiffré, SMB1, QuickConnect
-- [ ] Services exposés : UPnP (ouverture automatique de ports sur la box)
+- [x] Services exposés : UPnP (ouverture automatique de ports sur la box)
 - [x] Mises à jour : version de DSM, mises à jour automatiques
 - [x] État des disques : santé SMART, état des volumes et du RAID, espace libre
 - [x] Réseau et identité (lecture) : nom du NAS, IP fixe ou DHCP, groupe de travail Windows, heure et NTP
@@ -121,7 +122,8 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Réseau et identité : nom du NAS, groupe de travail Windows, heure et NTP
 - [ ] Adresse IP fixe : avec avertissement et confirmation renforcée (risque de perdre la connexion au NAS)
 - [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
-- [ ] Lecture de Rsync et des dossiers personnels sur DSM 6
+- [x] Lecture des dossiers personnels sur DSM 7 (SYNO.Core.User.Home)
+- [ ] Lecture de Rsync, et des dossiers personnels sur DSM 6
 
 ## v0.6 : profils
 
