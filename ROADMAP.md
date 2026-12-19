@@ -16,6 +16,9 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 **À faire au travail, sur le DS411 (DSM 6)**
 1. Lancer `--bilan` avec la dernière version de `main` : les 7 nouveaux points doivent être lus, ou « non vérifié » (jamais un faux « conforme »).
 2. Vérifier dans DSM 6 les chemins marqués « * » dans `audit.py` (MENU_PATHS).
+3. Essayer la nouvelle interface (aide, mots simples, onglets) sous Windows 11 : elle n'a été vue que sous Linux Mint.
+
+**À savoir sur le DS415+** : le 19/12, l'assistant « Configurer le routeur » a été ouvert pour vérifier un chemin. Il a mémorisé la Freebox (aucune règle créée, aucun port ouvert). Le bilan affiche donc « Une box est configurée dans DSM ». C'est sans danger, à effacer si on veut repartir d'un NAS vierge.
 
 **Prochaines étapes, dans l'ordre**
 1. Rapport imprimable (PDF) : dernière tâche de la partie lecture.
@@ -120,7 +123,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Capturer les vraies requêtes de DSM (outils développeur du navigateur) lors d'un changement de droit, sur DSM 6 et DSM 7
 - [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
 - [ ] Liste blanche d'actions d'écriture précises (pas de méthode générique)
-- [ ] Sauvegarde de la configuration DSM (fichier .dss) avant chaque application, si l'API le permet ; sinon rappel de la faire depuis DSM
+- [ ] Sauvegarde de la configuration DSM (fichier .dss) avant chaque application, si l'API le permet ; sinon rappel de la faire depuis DSM (Panneau de configuration → Mise à jour et restauration → Sauvegarde de configuration)
 - [ ] Déroulé imposé : instantané avant → plan → confirmation → application une à une (arrêt à la première erreur) → relecture de vérification
 - [ ] Journal de chaque application
 - [ ] Retour arrière à partir de l'instantané
@@ -144,10 +147,10 @@ Aucune écriture, seulement de la lecture et des recommandations.
 
 ## v0.5 : services et sécurité
 
-- [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SSH, Telnet
+- [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SFTP, SSH, Telnet, SNMP
 - [ ] Désactivation des comptes admin et guest
 - [ ] Auto-block et protection DoS
-- [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés)
+- [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés), toujours dans l'ordre sûr : d'abord la règle qui autorise le réseau local, ensuite « refuser l'accès si aucune règle ne correspond ». Vérifier que la connexion de RelaxNAS reste autorisée avant d'appliquer, pour ne jamais couper l'accès au NAS
 - [ ] HTTPS imposé, changement des ports par défaut
 - [ ] Règles de mots de passe : formulaire reprenant toutes les options de DSM (longueur minimale, majuscules/minuscules, chiffres, caractères spéciaux, exclure le nom et la description, exclure les mots de passe faibles, historique, réinitialisation par e-mail, changement obligatoire après réinitialisation). Infobulle : ces règles s'appliquent à tous les comptes, administrateurs compris (limite de DSM)
 - [ ] Expiration des mots de passe : durée maximale et minimale, rappel avant expiration, changement après expiration, notifications par e-mail
