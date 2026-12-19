@@ -47,9 +47,12 @@ si nécessaire, sur le DS416play.
 
 ## Reste de v0.2 : assistant de connexion
 
-- [ ] Détection du port (5001 / 5000 / personnalisé)
-- [ ] Détection de l'état du NAS (configuré, ou réinitialisé d'après l'erreur 409 « mot de passe à changer »)
-- [ ] Deux tentatives de connexion au maximum, pour ne pas déclencher l'auto-block
+Codé et testé automatiquement ; essai sur NAS réel à faire.
+
+
+- [x] Détection du port (5001 / 5000 / personnalisé)
+- [x] Détection de l'état du NAS (configuré, ou réinitialisé d'après l'erreur 409 « mot de passe à changer »)
+- [x] Deux tentatives de connexion au maximum, pour ne pas déclencher l'auto-block
 
 ## Bilan de sécurité (lecture seule)
 

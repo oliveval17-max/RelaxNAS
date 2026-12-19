@@ -68,6 +68,13 @@ droits des **utilisateurs et des groupes** sur chaque dossier partagé
 Aucune modification du NAS : l'application du profil arrivera en v0.3, après
 récapitulatif validé.
 
+### Connexion
+
+Le port est détecté automatiquement : HTTPS (5001) d'abord, puis HTTP (5000).
+RelaxNAS ne repasse jamais en HTTP à cause d'un certificat refusé : il propose
+l'option « certificat auto-signé » (`--insecure`). Après deux mots de passe refusés,
+il s'arrête, pour ne pas déclencher le blocage automatique du NAS.
+
 ### Bilan de sécurité (lecture seule)
 
 ```bash

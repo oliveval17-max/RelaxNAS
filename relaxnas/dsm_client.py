@@ -30,9 +30,16 @@ API_NOT_FOUND = 102
 
 
 class DsmError(RuntimeError):
-    def __init__(self, message: str, code: int | None = None):
+    """Erreur DSM ou réseau.
+
+    `code` : code d'erreur DSM, s'il y en a un.
+    `kind` : nature d'une erreur réseau : "ssl", "timeout", "unreachable" ou "not_dsm".
+    """
+
+    def __init__(self, message: str, code: int | None = None, kind: str | None = None):
         super().__init__(message)
         self.code = code
+        self.kind = kind
 
 
 class ReadOnlyViolation(DsmError):
@@ -159,14 +166,16 @@ class DsmClient:
         except requests.exceptions.SSLError as exc:
             raise DsmError(
                 "Le certificat HTTPS du NAS n'est pas reconnu. "
-                "Relance avec --insecure pour accepter le certificat auto-signé."
+                "Active l'option « certificat auto-signé » (--insecure en ligne de commande).",
+                kind="ssl",
             ) from exc
         except requests.exceptions.Timeout as exc:
-            raise DsmError(f"Le NAS n'a pas répondu en {self.timeout} s.") from exc
+            raise DsmError(f"Le NAS n'a pas répondu en {self.timeout} s.", kind="timeout") from exc
         except requests.exceptions.ConnectionError as exc:
             raise DsmError(
                 f"Impossible de joindre le NAS sur {self.scheme}://{self.host}:{self.port}. "
-                "Vérifie l'IP, le port (5000 pour HTTP, 5001 pour HTTPS) et que tu es sur le même réseau."
+                "Vérifie l'IP, le port (5000 pour HTTP, 5001 pour HTTPS) et que tu es sur le même réseau.",
+                kind="unreachable",
             ) from exc
 
         try:
@@ -174,7 +183,8 @@ class DsmClient:
         except ValueError as exc:
             raise DsmError(
                 f"Réponse inattendue du NAS (HTTP {response.status_code}). "
-                "Vérifie l'adresse et le port."
+                "Vérifie l'adresse et le port.",
+                kind="not_dsm",
             ) from exc
         if not isinstance(data, dict):
             raise DsmError(f"Réponse inattendue du NAS pour {api}.{method}.")
@@ -210,7 +220,7 @@ class DsmClient:
                 data = self._call(api, method, path=path, **kwargs)
             except DsmError as exc:
                 last = exc
-                if exc.code == API_NOT_FOUND or exc.code is None:
+                if exc.code == API_NOT_FOUND or exc.kind == "not_dsm":
                     continue
                 raise
             self.resolved_paths[api] = path

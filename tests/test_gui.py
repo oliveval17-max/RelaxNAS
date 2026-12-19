@@ -99,3 +99,32 @@ def test_tooltip_shows_and_hides(root):
     assert tooltip.window is not None
     tooltip._hide()
     assert tooltip.window is None
+
+
+def test_gui_stops_after_two_wrong_passwords(root):
+    from relaxnas.dsm_client import DsmError
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root, host="nas", user="bob")
+    app._pending = ("nas", "bob")
+    wrong = DsmError("Compte inexistant ou mot de passe incorrect", code=400)
+    app._on_loaded(None, wrong)
+    assert "Il te reste 1 essai" in app.lbl_status.cget("text")
+    assert app.btn_connect.cget("state") == "normal"
+    app._on_loaded(None, wrong)
+    assert "s'arrête" in app.lbl_status.cget("text")
+    assert app.btn_connect.cget("state") == "disabled"
+    # autre compte : le bouton redevient utilisable
+    app.ent_user.delete(0, "end")
+    app.ent_user.insert(0, "alice")
+    app._refresh_connect_button()
+    assert app.btn_connect.cget("state") == "normal"
+
+
+def test_gui_shows_unencrypted_note(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app._pending = ("nas", "bob")
+    app._on_loaded(SNAPSHOT, None, "Connexion en HTTP (port 5000)")
+    assert app.connection_note.startswith("Connexion en HTTP")

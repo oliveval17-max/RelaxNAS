@@ -19,7 +19,8 @@ from typing import Any
 import customtkinter as ctk
 
 from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
-from .dsm_client import DsmClient, DsmError
+from .connect import WRONG_PASSWORD, LoginGuard, find_nas
+from .dsm_client import DsmError
 from .export import save_snapshot
 from .inventory import Inventory
 from .planner import build_plan, count_changes
@@ -161,6 +162,8 @@ class RelaxNasApp:
         self.share_switches: dict[str, dict[str, ctk.CTkCheckBox]] = {}
         self.last_login: dict[str, Any] = {}
         self.view = "rights"
+        self.guard = LoginGuard()
+        self.connection_note = ""
         self.findings: list = []
 
         root.title("RelaxNAS — configuration DSM (lecture seule)")
@@ -277,11 +280,11 @@ class RelaxNasApp:
         caption(0, "ADRESSE DU NAS")
         self._help_badge(inner, "L'adresse du NAS sur ton réseau, par exemple 192.168.1.6. "
                          "Tu la trouves sur find.synology.com ou dans Synology Assistant. "
-                         "Le petit champ à droite est le port : laisse-le vide en cas de doute."
+                         "Le petit champ à droite est le port : laisse-le vide, RelaxNAS le trouve tout seul."
                          ).grid(row=0, column=1, sticky="e", pady=(10, 4))
         self.ent_host = self._entry(inner, "192.168.1.6")
         self.ent_host.grid(row=1, column=0, sticky="ew", padx=(0, 10))
-        self.ent_port = self._entry(inner, "5001")
+        self.ent_port = self._entry(inner, "auto")
         self.ent_port.configure(width=90)
         self.ent_port.grid(row=1, column=1, sticky="e")
 
@@ -341,8 +344,16 @@ class RelaxNasApp:
                 entry.insert(0, value)
         for entry in (self.ent_host, self.ent_port, self.ent_user, self.ent_pass):
             entry.bind("<Return>", lambda e: self._connect(), add="+")
+        for entry in (self.ent_host, self.ent_user):
+            entry.bind("<KeyRelease>", lambda e: self._refresh_connect_button(), add="+")
         self._on_https_toggle()
         (self.ent_pass if host and user else self.ent_host).focus_set()
+
+    def _refresh_connect_button(self) -> None:
+        """Le bouton reste grisé tant qu'on vise le même NAS et le même compte bloqués."""
+        host, account = self.ent_host.get().strip(), self.ent_user.get().strip()
+        blocked = bool(host and account) and self.guard.blocked(host, account)
+        self.btn_connect.configure(state="disabled" if blocked else "normal")
 
     def _toggle_password(self) -> None:
         hidden = self.ent_pass.cget("show") != ""
@@ -350,7 +361,7 @@ class RelaxNasApp:
         self.btn_show.configure(text="Masquer" if hidden else "Afficher")
 
     def _on_https_toggle(self) -> None:
-        self.ent_port.configure(placeholder_text="5001" if self.var_https.get() else "5000")
+        self.ent_port.configure(placeholder_text="auto" if self.var_https.get() else "5000")
 
     def _set_busy(self, busy: bool, message: str = "", error: bool = False) -> None:
         if busy:
@@ -387,31 +398,51 @@ class RelaxNasApp:
 
         self.last_login = {"host": host, "port": port_text, "user": account,
                            "https": self.var_https.get(), "insecure": self.var_insecure.get()}
-        self._set_busy(True, f"Connexion à {host}…")
-        client = DsmClient(host=host, port=int(port_text) if port_text else None,
-                           scheme=scheme, verify=not self.var_insecure.get())
-        inventory = Inventory(client)
-        self.client = client
+        if self.guard.blocked(host, account):
+            self._set_busy(False, self.guard.message(host, account), error=True)
+            return
+        self._set_busy(True, f"Recherche du NAS {host}…")
+        port = int(port_text) if port_text else None
+        # Port vide + HTTPS : détection automatique (HTTPS 5001, puis HTTP 5000).
+        wanted_scheme = None if (port is None and scheme == "https") else scheme
+        verify = not self.var_insecure.get()
+        self._pending = (host, account)
 
         def work() -> None:
+            client = None
             try:
+                found = find_nas(host, port=port, scheme=wanted_scheme, verify=verify)
+                client = found.client
+                self.client = client
+                self.root.after(0, lambda: self.lbl_status.configure(
+                    text=f"Connexion à {client.scheme}://{host}:{client.port}…"))
                 client.login(account, password)
-                snapshot = inventory.collect()
-                self.root.after(0, lambda: self._on_loaded(snapshot, None))
+                snapshot = Inventory(client).collect()
+                self.root.after(0, lambda: self._on_loaded(snapshot, None, found.note))
             except DsmError as exc:
                 self.root.after(0, lambda exc=exc: self._on_loaded(None, exc))
             finally:
-                client.logout()
+                if client is not None:
+                    client.logout()
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _on_loaded(self, snapshot: dict | None, error: Exception | None) -> None:
+    def _on_loaded(self, snapshot: dict | None, error: Exception | None, note: str = "") -> None:
+        host, account = getattr(self, "_pending", ("", ""))
         if error is not None:
-            hint = ""
-            if getattr(error, "code", None) == 403:
-                hint = "\nLa connexion avec 2FA n'est pas encore gérée ici : utilise la ligne de commande."
-            self._set_busy(False, f"{error}{hint}", error=True)
+            self.guard.record(host, account, error)
+            if getattr(error, "code", None) == WRONG_PASSWORD:
+                message = self.guard.message(host, account)
+            else:
+                message = str(error)
+                if getattr(error, "code", None) == 403:
+                    message += "\nLa connexion avec 2FA n'est pas encore gérée ici : utilise la ligne de commande."
+            self._set_busy(False, message, error=True)
+            if self.guard.blocked(host, account):
+                self.btn_connect.configure(state="disabled", text="Lire le NAS")
             return
+        self.guard.success(host, account)
+        self.connection_note = note
         self.load_snapshot(snapshot or {})
 
     # ------------------------------------------------------------------
@@ -474,6 +505,9 @@ class RelaxNasApp:
         )
         self.view_seg.set(VIEWS[self.view])
         self.view_seg.pack(side="left")
+        if self.connection_note:
+            tip(self._label(tabs, "  ⚠ connexion non chiffrée", font=self.f_small, color=WARN),
+                self.connection_note).pack(side="right")
         counts = count_by_status(self.findings)
         if counts["risk"] or counts["warn"]:
             alert = self._label(

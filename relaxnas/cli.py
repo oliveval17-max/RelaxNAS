@@ -11,6 +11,7 @@ from pathlib import Path
 import urllib3
 
 from .audit import count_by_status, format_report, run_audit
+from .connect import WRONG_PASSWORD, LoginGuard, find_nas
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import SERVICE_ENABLE_KEYS, Inventory
@@ -41,10 +42,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--scheme",
         choices=("https", "http"),
-        default="https",
-        help="Protocole (défaut : https)",
+        default=None,
+        help="Protocole (défaut : détection automatique, HTTPS d'abord)",
     )
-    parser.add_argument("--port", type=int, default=None, help="Port (défaut : 5001 https / 5000 http)")
+    parser.add_argument(
+        "--port", type=int, default=None,
+        help="Port (défaut : détection automatique, 5001 en HTTPS puis 5000 en HTTP)",
+    )
     parser.add_argument("--user", "-u", default=None, help="Nom du compte administrateur")
     parser.add_argument(
         "--insecure",
@@ -93,35 +97,36 @@ def run(args: argparse.Namespace) -> int:
         print("[ERREUR] Indique l'adresse du NAS, par exemple : relaxnas 192.168.1.6", file=sys.stderr)
         return 2
 
-    account = args.user or input("Compte administrateur DSM : ")
-    password = getpass.getpass("Mot de passe (non enregistré) : ")
-
     if args.insecure:
         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-    client = DsmClient(
-        host=args.host,
-        port=args.port,
-        scheme=args.scheme,
-        verify=not args.insecure,
-    )
+    print(f"Recherche du NAS {args.host}…")
+    try:
+        found = find_nas(args.host, port=args.port, scheme=args.scheme, verify=not args.insecure)
+    except DsmError as exc:
+        print(f"[ERREUR] {exc}", file=sys.stderr)
+        return 2
+    client = found.client
+    if found.note:
+        print(f"[NOTE] {found.note}")
     inventory = Inventory(client)
 
-    try:
-        client.login(account, password)
-    except DsmError as exc:
-        if exc.code != OTP_REQUIRED_CODE:
-            print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
-            return 2
-        print("Ce compte a la vérification en 2 étapes (2FA) activée.")
-        otp = input("Code à 6 chiffres de l'application d'authentification : ").strip()
+    account = args.user or input("Compte administrateur DSM : ")
+    guard = LoginGuard()
+    while True:
+        password = getpass.getpass("Mot de passe (non enregistré) : ")
         try:
-            client.login(account, password, otp_code=otp)
-        except DsmError as retry_exc:
-            if retry_exc.code == OTP_INVALID_CODE:
-                print("[ERREUR] Code 2FA incorrect.", file=sys.stderr)
+            login_with_2fa(client, account, password)
+            break
+        except DsmError as exc:
+            guard.record(args.host, account, exc)
+            if exc.code == WRONG_PASSWORD and not guard.blocked(args.host, account):
+                print(f"[ATTENTION] {guard.message(args.host, account)}")
+                continue
+            if exc.code == WRONG_PASSWORD:
+                print(f"[ERREUR] {guard.message(args.host, account)}", file=sys.stderr)
             else:
-                print(f"[ERREUR] Connexion : {retry_exc}", file=sys.stderr)
+                print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
             return 2
 
     print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
@@ -145,6 +150,18 @@ def run(args: argparse.Namespace) -> int:
         )
     print(f"\nInstantané enregistré : {path.resolve()}")
     return 0
+
+
+def login_with_2fa(client: DsmClient, account: str, password: str) -> None:
+    """Connexion ; demande le code 2FA si le compte en a un. Lève DsmError en cas d'échec."""
+    try:
+        client.login(account, password)
+    except DsmError as exc:
+        if exc.code != OTP_REQUIRED_CODE:
+            raise
+        print("Ce compte a la vérification en 2 étapes (2FA) activée.")
+        otp = input("Code à 6 chiffres de l'application d'authentification : ").strip()
+        client.login(account, password, otp_code=otp)
 
 
 def account_state(expired) -> str:

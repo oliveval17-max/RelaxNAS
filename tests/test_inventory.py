@@ -251,7 +251,7 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
     import tests.test_inventory as mod
 
     monkeypatch.setattr(mod, "FAKE_OTP_REQUIRED", True)
-    monkeypatch.setattr("relaxnas.cli.DsmClient", make_client)
+    monkeypatch.setattr("relaxnas.connect.DsmClient", make_client)
     monkeypatch.setattr("builtins.input", lambda *a: "123456")
     monkeypatch.setattr("getpass.getpass", lambda *a: "secret")
     monkeypatch.chdir(tmp_path)
@@ -263,7 +263,7 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch):
-    monkeypatch.setattr("relaxnas.cli.DsmClient", make_client)
+    monkeypatch.setattr("relaxnas.connect.DsmClient", make_client)
     monkeypatch.setattr("getpass.getpass", lambda *a: "secret")
     monkeypatch.chdir(tmp_path)
 

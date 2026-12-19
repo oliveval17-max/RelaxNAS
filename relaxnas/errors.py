@@ -10,14 +10,19 @@ AUTH_API = "SYNO.API.Auth"
 
 AUTH_ERRORS = {
     400: "Compte inexistant ou mot de passe incorrect",
-    401: "Compte désactivé",
-    402: "Droits insuffisants (le compte n'est pas administrateur ?)",
+    401: "Ce compte est désactivé sur le NAS",
+    402: "Ce compte n'est pas administrateur du NAS : utilise un compte du groupe « administrators »",
     403: "Code de vérification en 2 étapes requis (2FA activée sur ce compte)",
     404: "Code 2FA incorrect",
-    406: "La 2FA est imposée pour ce compte",
-    407: "Adresse IP bloquée par l'auto-block du NAS (trop de tentatives)",
-    408: "Mot de passe expiré",
-    409: "Le mot de passe doit être changé",
+    406: "La 2FA est imposée pour ce compte, mais elle n'est pas encore configurée : "
+         "connecte-toi une fois à DSM dans le navigateur pour la mettre en place",
+    407: "Ton adresse est bloquée par le NAS après trop d'essais ratés (blocage automatique). "
+         "Débloque-la dans DSM depuis un autre appareil (Sécurité → Protection → Autoriser/Bloquer la liste), "
+         "ou attends la fin du blocage",
+    408: "Le mot de passe de ce compte a expiré : connecte-toi une fois à DSM dans le navigateur "
+         "pour le changer, puis relance RelaxNAS",
+    409: "Ce compte doit changer son mot de passe (c'est le cas après une réinitialisation du NAS) : "
+         "connecte-toi une fois à DSM dans le navigateur pour le changer, puis relance RelaxNAS",
 }
 
 GENERIC_ERRORS = {
