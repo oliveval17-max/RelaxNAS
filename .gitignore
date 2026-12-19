@@ -9,6 +9,7 @@ dist/
 
 # Instantanés : contiennent des noms d'utilisateurs, ne jamais publier
 relaxnas_snapshot_*.json
+relaxnas_rapport_*.pdf
 
 # Éditeurs et système
 .vscode/

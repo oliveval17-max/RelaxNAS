@@ -145,6 +145,30 @@ def test_help_window_and_wording(root):
     root.update_idletasks()
 
 
+def test_gui_saves_report(root, monkeypatch, tmp_path):
+    from relaxnas import gui
+
+    pytest.importorskip("fpdf")
+    shown, target = [], tmp_path / "rapport.pdf"
+    monkeypatch.setattr(gui.messagebox, "showinfo", lambda title, text: shown.append(title))
+    monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text: shown.append(title))
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(SNAPSHOT)
+    app._on_view("Bilan de sécurité")
+
+    monkeypatch.setattr(gui.filedialog, "asksaveasfilename", lambda **kw: "")
+    app._save_report()  # annulé : rien n'est écrit, aucun message
+    assert shown == [] and not target.exists()
+
+    monkeypatch.setattr(gui.filedialog, "asksaveasfilename", lambda **kw: str(target))
+    app._save_report()
+    assert shown == ["Rapport enregistré"] and target.read_bytes().startswith(b"%PDF-")
+
+    monkeypatch.setattr(gui.filedialog, "asksaveasfilename", lambda **kw: str(tmp_path))
+    app._save_report()  # écriture impossible (ici, un dossier)
+    assert shown[-1] == "Rapport non enregistré"
+
+
 def _fill_login(app, host, port=""):
     for entry, value in ((app.ent_host, host), (app.ent_port, port),
                          (app.ent_user, "bob"), (app.ent_pass, "secret")):

@@ -89,6 +89,23 @@ La 2FA est toujours une simple information : RelaxNAS ne l'impose jamais.
 Dans l'interface graphique : onglet **Bilan de sécurité** ; survoler les « ? »
 affiche l'explication de chaque point.
 
+### Rapport imprimable (PDF)
+
+Dans l'interface graphique : onglet **Bilan de sécurité**, bouton **Enregistrer le rapport**.
+En ligne de commande :
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --rapport                  # lecture du NAS + rapport
+python -m relaxnas --depuis relaxnas_snapshot_xxx.json --rapport     # depuis une copie déjà enregistrée
+```
+
+Première page : le résumé et ce qu'il y a à faire. Ensuite : le bilan expliqué point par point,
+puis la configuration (comptes, groupes, droits des dossiers, services de fichiers).
+Le rapport contient les noms des comptes et des dossiers : à garder pour soi.
+
+Après une mise à jour de RelaxNAS, relancer `pip install -r requirements.txt` : le rapport utilise
+un nouveau composant (`fpdf2`). Police : DejaVu Sans, licence libre dans `relaxnas/assets/`.
+
 ## L'instantané JSON
 
 Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec volume et corbeille), droits utilisateurs et groupes pour chaque dossier (`share_rights`, `share_group_rights`), ACL, services de fichiers, SSH/telnet, auto-block.

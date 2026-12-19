@@ -11,7 +11,7 @@ from pathlib import Path
 import urllib3
 
 from .audit import count_by_status, format_report, run_audit
-from .textes import resume_bilan
+from .textes import MISSING_PDF, resume_bilan
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
@@ -62,6 +62,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Affiche le bilan de sécurité détaillé (en lecture seule)",
     )
     parser.add_argument(
+        "--rapport",
+        action="store_true",
+        help="Enregistre aussi un rapport PDF à lire ou à imprimer (fonctionne avec --depuis)",
+    )
+    parser.add_argument(
         "--depuis",
         type=Path,
         default=None,
@@ -73,7 +78,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "-o",
         type=Path,
         default=Path("."),
-        help="Dossier où enregistrer la copie de la configuration (défaut : dossier courant)",
+        help="Dossier où enregistrer la copie et le rapport (défaut : dossier courant)",
     )
     return parser.parse_args(argv)
 
@@ -92,7 +97,7 @@ def run(args: argparse.Namespace) -> int:
             print(f"[ERREUR] Lecture de {args.depuis} : {exc}", file=sys.stderr)
             return 2
         print(format_report(snapshot))
-        return 0
+        return write_report(snapshot, args.output) if args.rapport else 0
 
     if not args.host:
         print("[ERREUR] Indique l'adresse du NAS, par exemple : relaxnas 192.168.1.6", file=sys.stderr)
@@ -148,6 +153,21 @@ def run(args: argparse.Namespace) -> int:
         counts = count_by_status(findings)
         print(f"\nBilan de sécurité : {resume_bilan(counts)}. Détail : ajoute --bilan")
     print(f"\nCopie de la configuration enregistrée : {path.resolve()}")
+    return write_report(snapshot, args.output, findings) if args.rapport else 0
+
+
+def write_report(snapshot: dict, output: Path, findings: list | None = None) -> int:
+    try:
+        from .report import report_filename, save_report
+    except ImportError:
+        print(f"[ERREUR] {MISSING_PDF}", file=sys.stderr)
+        return 2
+    try:
+        path = save_report(snapshot, output / report_filename(snapshot), findings)
+    except OSError as exc:
+        print(f"[ERREUR] Rapport non enregistré : {exc}", file=sys.stderr)
+        return 2
+    print(f"Rapport PDF enregistré : {path.resolve()}")
     return 0
 
 
