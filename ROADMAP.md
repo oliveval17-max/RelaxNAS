@@ -64,7 +64,11 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Validation sur DS415+ (DSM 7)
 - [x] Compléments validés sur le DS415+ (DSM 7.1.1) le 19/12/2026 : 26 points sur 26 lus ; droit de changer son mot de passe et date du certificat vérifiés dans DSM
 - [x] Chemins vérifiés : blocage automatique (DSM 6 et 7), protection DoS, pare-feu, SMB (DSM 7), certificat, droit de changer son mot de passe (DSM 7)
-- [ ] Vérifier les autres chemins de menus indiqués par le bilan
+- [x] Chemins de menus DSM 7 vérifiés un par un sur le DS415+ (19/12/2026) ; le bilan affiche le chemin propre à la version de DSM
+- [ ] Vérifier les chemins DSM 6 restants sur le DS411 (marqués « * » dans `audit.py`)
+- [x] Protection du compte, SNMP, adresse IPv6 publique (validés sur DS415+ : 29 points sur 29)
+- [ ] Les 7 points ajoutés le 19/12 : essai sur DSM 6 (DS411)
+- [ ] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box, que RelaxNAS ne peut pas lire)
 
 - [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
 - [x] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
@@ -103,6 +107,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Groupes et membres
 - [ ] Quotas par utilisateur et par groupe
 - [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
+- [ ] Limite de vitesse par utilisateur et par groupe
 - [ ] Création et modification de dossiers partagés : nom, description, volume, corbeille, masqué, chiffrement
 - [ ] Quotas par dossier partagé
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
@@ -115,7 +120,10 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Auto-block et protection DoS
 - [ ] Pare-feu : règles simples (réseau local seulement, pays autorisés)
 - [ ] HTTPS imposé, changement des ports par défaut
-- [ ] Règles de mots de passe (complexité, expiration)
+- [ ] Règles de mots de passe : formulaire reprenant toutes les options de DSM (longueur minimale, majuscules/minuscules, chiffres, caractères spéciaux, exclure le nom et la description, exclure les mots de passe faibles, historique, réinitialisation par e-mail, changement obligatoire après réinitialisation). Infobulle : ces règles s'appliquent à tous les comptes, administrateurs compris (limite de DSM)
+- [ ] Expiration des mots de passe : durée maximale et minimale, rappel avant expiration, changement après expiration, notifications par e-mail
+- [ ] Protection du compte
+- [ ] Ne jamais lancer l'assistant « Configurer le routeur » de DSM (il peut ouvrir des ports sur la box) : lecture et explication seulement
 - [ ] 2FA : reste optionnelle, jamais imposée par RelaxNAS ni par les profils
 - [ ] QuickConnect et UPnP désactivés si non utilisés
 - [ ] Mises à jour automatiques de DSM et notifications
@@ -130,3 +138,5 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Enregistrer une configuration type dans un fichier JSON ou YAML (sans mot de passe), y compris le droit de changer son mot de passe et le choix 2FA de chaque profil
 - [ ] Appliquer un profil à un ou plusieurs NAS, avec plan et confirmation pour chacun
 - [ ] Comparer deux NAS
+- [ ] Modèle de profil « règles personnelles » : mots de passe de 16 caractères minimum, majuscules et minuscules, chiffres, caractères spéciaux, sans le nom ni la description du compte
+- [ ] Le bilan compare le NAS aux règles du profil choisi (et non à un seuil fixe)

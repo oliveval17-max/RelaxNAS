@@ -27,6 +27,9 @@ BASE = {
         "interfaces": [{"ip": "192.168.1.6", "use_dhcp": False}],
         "ntp": {"enable_ntp": True, "server": "pool.ntp.org"},
         "password_expiry": {"password_expire_enable": False},
+        "account_protection": {"enable": True},
+        "snmp": {"enable_snmp": False},
+        "ipv6": {"eth0": {"addrs": [{"addr": "fe80::211:32ff:fe00:1", "prefix_length": 64}]}},
         "certificates": {"certificates": [{
             "is_default": True, "is_broken": False,
             "issuer": {"common_name": "R11"}, "valid_till": "Dec 31 23:59:59 2099 GMT"}]},
@@ -241,3 +244,61 @@ def test_password_change_right_is_information():
     assert f.status == "info" and "ne peuvent pas : alice" in f.detail
     snap["security"]["users_detail"] = {}
     assert by_id(run_audit(snap))["password_change_right"].status == "unknown"
+
+
+def test_menu_paths_follow_dsm_version():
+    snap = clone()
+    snap["dsm_info"]["version_string"] = "DSM 7.1.1-42962 Update 10"
+    f = by_id(run_audit(snap))
+    assert "Portail de connexion" in f["https_redirect"].where
+    assert "Options régionales → Temps" in f["ntp"].where
+    assert "Utilisateur et groupe → Avancé → Configuration du mot de passe" in f["password_rules"].where
+    snap["dsm_info"]["version_string"] = "DSM 6.2.4-25556 Update 8"
+    f = by_id(run_audit(snap))
+    assert "Réseau → Paramètres DSM" in f["https_redirect"].where
+    assert "Sécurité → Compte → Blocage auto" in f["autoblock"].where
+    assert not f["ntp"].where.endswith("*")
+    snap["dsm_info"] = {}
+    f = by_id(run_audit(snap))
+    assert "DSM 7 :" in f["https_redirect"].where and "DSM 6 :" in f["https_redirect"].where
+
+
+def test_every_finding_has_a_menu_path():
+    snap = clone()
+    snap["security"]["interfaces"] = [{"ip": "192.168.1.6", "ipv6": ["2a01:db8::1/64"]}]
+    for finding in run_audit(snap):
+        assert finding.where, finding.id
+
+
+def test_ipv6_public_without_firewall_warns():
+    snap = clone()
+    snap["security"]["interfaces"] = [{"ip": "192.168.1.6",
+                                       "ipv6": ["2a01:db8::1/64", "fe80::1/64"]}]
+    snap["security"]["firewall"] = {"enable_firewall": False}
+    f = by_id(run_audit(snap))["ipv6"]
+    assert f.status == "warn"
+    assert "2a01" not in f.detail          # l'adresse n'est jamais affichée
+    snap["security"]["firewall"] = {"enable_firewall": True}
+    assert by_id(run_audit(snap))["ipv6"].status == "info"
+    snap["security"]["interfaces"] = [{"ip": "192.168.1.6", "ipv6": ["fe80::1/64", "fd00::5/64"]}]
+    assert by_id(run_audit(snap))["ipv6"].status == "ok"
+
+
+def test_ipv6_not_read_is_unknown_not_ok():
+    """Cas réel DS415+ : la liste des interfaces ne contient que l'IPv4."""
+    snap = clone()
+    snap["security"]["interfaces"] = [{"ifname": "eth0", "ip": "192.168.1.6", "use_dhcp": True}]
+    snap["security"].pop("ipv6", None)
+    assert by_id(run_audit(snap))["ipv6"].status == "unknown"
+    snap["security"]["ipv6"] = {"eth0": {"addrs": [{"addr": "2a01:db8::5", "prefix_length": 64}]}}
+    snap["security"]["firewall"] = {"enable_firewall": False}
+    assert by_id(run_audit(snap))["ipv6"].status == "warn"
+
+
+def test_snmp_and_account_protection():
+    snap = clone()
+    snap["security"]["snmp"] = {"enable_snmp": True, "enable_snmpv1v2c": True}
+    snap["security"]["account_protection"] = {"enable": False}
+    f = by_id(run_audit(snap))
+    assert f["snmp"].status == "warn"
+    assert f["account_protection"].status == "info"
