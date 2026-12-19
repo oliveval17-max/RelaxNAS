@@ -137,7 +137,7 @@ def test_find_searches_nested_keys():
 def test_format_report_is_readable():
     text = format_report(BASE)
     assert "Bilan de sécurité : nas-test" in text
-    assert "0 risqué(s)" in text
+    assert "Aucun point risqué" in text and "(s)" not in text
     assert "[INFORMATION] Vérification en 2 étapes (2FA)" in text
 
 

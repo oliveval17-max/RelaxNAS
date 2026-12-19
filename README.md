@@ -72,7 +72,7 @@ récapitulatif validé.
 
 Le port est détecté automatiquement : HTTPS (5001) d'abord, puis HTTP (5000).
 RelaxNAS ne repasse jamais en HTTP à cause d'un certificat refusé : il propose
-l'option « certificat auto-signé » (`--insecure`). Après deux mots de passe refusés,
+l'option « Accepter le certificat du NAS » (`--insecure`). Après deux mots de passe refusés,
 il s'arrête, pour ne pas déclencher le blocage automatique du NAS.
 
 ### Bilan de sécurité (lecture seule)

@@ -11,6 +11,7 @@ from pathlib import Path
 import urllib3
 
 from .audit import count_by_status, format_report, run_audit
+from .textes import resume_bilan
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
@@ -37,7 +38,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--gui",
         action="store_true",
-        help="Ouvre l'interface graphique (écran à coches, dry-run)",
+        help="Ouvre l'interface graphique",
     )
     parser.add_argument(
         "--scheme",
@@ -65,14 +66,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         metavar="FICHIER.json",
-        help="Calcule le bilan à partir d'un instantané déjà enregistré, sans se connecter au NAS",
+        help="Calcule le bilan à partir d'une copie déjà enregistrée, sans se connecter au NAS",
     )
     parser.add_argument(
         "--output",
         "-o",
         type=Path,
         default=Path("."),
-        help="Dossier de l'instantané JSON (défaut : dossier courant)",
+        help="Dossier où enregistrer la copie de la configuration (défaut : dossier courant)",
     )
     return parser.parse_args(argv)
 
@@ -144,11 +145,8 @@ def run(args: argparse.Namespace) -> int:
         print(format_report(snapshot, findings))
     else:
         counts = count_by_status(findings)
-        print(
-            f"\nBilan de sécurité : {counts['risk']} risqué(s), {counts['warn']} à améliorer, "
-            f"{counts['ok']} conforme(s). Détail : ajoute --bilan"
-        )
-    print(f"\nInstantané enregistré : {path.resolve()}")
+        print(f"\nBilan de sécurité : {resume_bilan(counts)}. Détail : ajoute --bilan")
+    print(f"\nCopie de la configuration enregistrée : {path.resolve()}")
     return 0
 
 

@@ -166,7 +166,7 @@ class DsmClient:
         except requests.exceptions.SSLError as exc:
             raise DsmError(
                 "Le certificat HTTPS du NAS n'est pas reconnu. "
-                "Active l'option « certificat auto-signé » (--insecure en ligne de commande).",
+                "Active l'option « Accepter le certificat du NAS » (--insecure en ligne de commande).",
                 kind="ssl",
             ) from exc
         except requests.exceptions.Timeout as exc:

@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .dsm_client import DEFAULT_TIMEOUT, DsmClient, DsmError
+from .textes import nb
 
 PROBE_TIMEOUT = 5
 DEFAULT_CANDIDATES = (("https", 5001), ("http", 5000))
@@ -55,7 +56,7 @@ def find_nas(host: str, port: int | None = None, scheme: str | None = None,
                 raise DsmError(
                     f"Le NAS répond sur {cand_scheme}://{host}:{cand_port}, mais son certificat n'est "
                     "pas reconnu. C'est normal pour la plupart des NAS : active l'option "
-                    "« certificat auto-signé » (--insecure en ligne de commande).",
+                    "« Accepter le certificat du NAS » (--insecure en ligne de commande).",
                     kind="ssl",
                 ) from exc
             tried.append(f"{cand_scheme}:{cand_port}")
@@ -110,5 +111,5 @@ class LoginGuard:
             return ("Deux mots de passe refusés : RelaxNAS s'arrête là pour éviter que le NAS "
                     "bloque ton adresse. Vérifie le mot de passe en te connectant à DSM dans "
                     "le navigateur, puis relance RelaxNAS.")
-        return (f"Mot de passe refusé. Il te reste {left} essai avant que RelaxNAS s'arrête, "
+        return (f"Mot de passe refusé. Il te reste {nb(left, 'essai')} avant que RelaxNAS s'arrête, "
                 "pour ne pas déclencher le blocage automatique du NAS.")

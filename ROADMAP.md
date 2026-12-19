@@ -41,9 +41,11 @@ si nécessaire, sur le DS416play.
 
 ## Simplicité (en continu, à chaque version)
 
+- [x] Résumés accordés et rassurants (« Aucun point risqué · 2 points à améliorer »)
+
 - [x] Infobulles sur l'interface actuelle (connexion, droits, plan)
-- [ ] Remplacer les termes techniques restants par des mots simples
-- [ ] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
+- [x] Remplacer les termes techniques restants par des mots simples (première passe : « dry-run », « instantané », « (s) », options de connexion)
+- [x] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
 
 ## Reste de v0.2 : assistant de connexion
 

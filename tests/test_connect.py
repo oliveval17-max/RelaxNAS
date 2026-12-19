@@ -56,7 +56,7 @@ def test_never_downgrades_on_certificate_error(nas):
     with pytest.raises(DsmError) as err:
         find_nas("nas")
     assert err.value.kind == "ssl"
-    assert "auto-signé" in str(err.value)
+    assert "Accepter le certificat du NAS" in str(err.value)
     assert ("http", 5000) not in nas.created
 
 
