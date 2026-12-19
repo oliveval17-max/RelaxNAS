@@ -16,6 +16,7 @@ donne « non vérifié », jamais un faux « conforme ».
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from typing import Any, Iterable
 
 STATUS_LABELS = {
@@ -220,6 +221,97 @@ def check_password_policy(snapshot: dict) -> Finding:
                    help=help_text, where=where)
 
 
+def check_password_expiry(snapshot: dict) -> Finding:
+    help_text = ("L'expiration oblige à changer de mot de passe régulièrement. Les recommandations "
+                 "actuelles (ANSSI, NIST) préfèrent des mots de passe solides sans changement forcé : "
+                 "c'est donc un choix, pas un défaut.")
+    where = "Panneau de configuration → Sécurité → Compte → Expiration du mot de passe"
+    data = (snapshot.get("security") or {}).get("password_expiry")
+    value = as_bool(find(data, "password_expire_enable", "enable_password_expire", "enable")) if data is not None else None
+    if value is None:
+        return Finding("password_expiry", "passwords", "Expiration des mots de passe", "unknown",
+                       "Réglage non lu sur ce NAS.", help=help_text, where=where)
+    if value:
+        days = as_int(find(data, "password_expire_days", "max_age", "expire_days"))
+        detail = "Activée" + (f" : changement tous les {days} jours." if days else ".")
+    else:
+        detail = "Désactivée : les mots de passe n'ont pas de date limite."
+    return Finding("password_expiry", "passwords", "Expiration des mots de passe", "info", detail,
+                   help=help_text, where=where)
+
+
+def check_password_change_right(snapshot: dict) -> Finding:
+    help_text = ("Indique si chaque utilisateur peut changer lui-même son mot de passe. "
+                 "C'est un choix d'organisation, sans bonne ou mauvaise réponse.")
+    where = "Panneau de configuration → Utilisateur et groupe → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte »"
+    details = (snapshot.get("security") or {}).get("users_detail") or {}
+    users = _users(snapshot)
+    active = [n for n, u in users.items() if not _disabled(u)]
+    locked, free, unknown = [], [], []
+    for name in active:
+        value = as_bool(find(details.get(name), "cannot_chg_passwd", "cannot_change_password"))
+        (unknown if value is None else locked if value else free).append(name)
+    if not active or len(unknown) == len(active):
+        return Finding("password_change_right", "passwords", "Changement de mot de passe par l'utilisateur",
+                       "unknown", "Réglage non lu sur ce NAS.", help=help_text, where=where)
+    parts = []
+    if free:
+        parts.append(f"peuvent le changer : {', '.join(free)}")
+    if locked:
+        parts.append(f"ne peuvent pas : {', '.join(locked)}")
+    return Finding("password_change_right", "passwords", "Changement de mot de passe par l'utilisateur",
+                   "info", "Comptes actifs qui " + " ; ".join(parts) + ".", help=help_text, where=where)
+
+
+def _parse_cert_date(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    text = value.replace(" GMT", "").replace("  ", " ").strip()
+    for fmt in ("%b %d %H:%M:%S %Y", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def check_certificate(snapshot: dict, now: datetime | None = None) -> Finding:
+    help_text = ("Le certificat prouve l'identité du NAS lors d'une connexion HTTPS. Celui d'origine "
+                 "est fabriqué par Synology : la connexion est bien chiffrée, mais le navigateur "
+                 "affiche un avertissement. Sur un réseau local, c'est normal ; pour un accès depuis "
+                 "Internet, un certificat Let's Encrypt (gratuit) est préférable.")
+    where = "Panneau de configuration → Sécurité → Certificat"
+    data = (snapshot.get("security") or {}).get("certificates")
+    certs = find(data, "certificates", default=None) if data is not None else None
+    if not isinstance(certs, list) or not certs:
+        return Finding("certificate", "access", "Certificat HTTPS", "unknown",
+                       "Réglage non lu sur ce NAS.", help=help_text, where=where)
+    cert = next((c for c in certs if isinstance(c, dict) and c.get("is_default")), certs[0])
+    now = now or datetime.now(timezone.utc)
+    issuer = str(find(cert.get("issuer"), "common_name", default="") or "")
+    until = _parse_cert_date(cert.get("valid_till"))
+    if cert.get("is_broken"):
+        return Finding("certificate", "access", "Certificat HTTPS", "risk",
+                       "Le certificat par défaut est endommagé.",
+                       advice="Créer un nouveau certificat ou en importer un.", help=help_text, where=where)
+    if until is not None and until < now:
+        return Finding("certificate", "access", "Certificat HTTPS", "risk",
+                       f"Le certificat par défaut a expiré le {until:%d/%m/%Y}.",
+                       advice="Renouveler le certificat.", help=help_text, where=where)
+    if until is not None and (until - now).days < 30:
+        return Finding("certificate", "access", "Certificat HTTPS", "warn",
+                       f"Le certificat par défaut expire bientôt ({until:%d/%m/%Y}).",
+                       advice="Le renouveler avant cette date.", help=help_text, where=where)
+    validity = f" Valable jusqu'au {until:%d/%m/%Y}." if until else ""
+    if "synology" in issuer.lower():
+        return Finding("certificate", "access", "Certificat HTTPS", "info",
+                       "Certificat d'origine de Synology (auto-signé) : normal sur un réseau local." + validity,
+                       help=help_text, where=where)
+    return Finding("certificate", "access", "Certificat HTTPS", "ok",
+                   f"Certificat délivré par {issuer or 'une autorité reconnue'}." + validity,
+                   help=help_text, where=where)
+
+
 def check_https(snapshot: dict) -> Finding:
     help_text = ("En HTTPS, les échanges avec le NAS (dont les mots de passe) sont chiffrés. "
                  "La redirection envoie automatiquement vers HTTPS ceux qui arrivent en HTTP.")
@@ -397,6 +489,34 @@ def check_quickconnect(snapshot: dict) -> Finding:
                    "Désactivé.", help=help_text, where=where)
 
 
+def check_upnp(snapshot: dict) -> Finding:
+    help_text = ("L'UPnP permet au NAS d'ouvrir lui-même des ports sur la box pour être joignable "
+                 "depuis Internet. Pratique, mais ces ouvertures se font sans qu'on les voie.")
+    where = "Panneau de configuration → Accès externe → Configuration du routeur"
+    security = snapshot.get("security") or {}
+    router = security.get("router_conf")
+    qc_upnp = as_bool(find(security.get("quickconnect_upnp"), "enabled", "enable")) \
+        if security.get("quickconnect_upnp") is not None else None
+    qc_on = as_bool(find(security.get("quickconnect"), "enabled", "enable", "is_enabled")) \
+        if security.get("quickconnect") is not None else None
+    if router is None and qc_upnp is None:
+        return Finding("upnp", "services", "Ouverture automatique de ports sur la box (UPnP)", "unknown",
+                       "Réglage non lu sur ce NAS.", help=help_text, where=where)
+    brand = str(find(router, "router_brand", "router_model", default="") or "") if router else ""
+    if qc_on and qc_upnp:
+        return Finding("upnp", "services", "Ouverture automatique de ports sur la box (UPnP)", "warn",
+                       "QuickConnect peut ouvrir automatiquement des ports sur la box.",
+                       advice="Désactiver la redirection automatique de QuickConnect si tu ne t'en sers pas.",
+                       help=help_text, where="Panneau de configuration → Accès externe → QuickConnect → Avancé")
+    if brand:
+        return Finding("upnp", "services", "Ouverture automatique de ports sur la box (UPnP)", "info",
+                       f"Une box est configurée dans DSM ({brand}) : vérifie les ports ouverts.",
+                       help=help_text, where=where)
+    return Finding("upnp", "services", "Ouverture automatique de ports sur la box (UPnP)", "ok",
+                   "Aucune box configurée : le NAS n'ouvre aucun port automatiquement.",
+                   help=help_text, where=where)
+
+
 def check_updates(snapshot: dict) -> list[Finding]:
     info = snapshot.get("dsm_info") or {}
     version = info.get("version_string") or "inconnue"
@@ -570,7 +690,10 @@ def run_audit(snapshot: dict) -> list[Finding]:
         check_admin_count(snapshot),
         check_2fa(snapshot),
         check_password_policy(snapshot),
+        check_password_expiry(snapshot),
+        check_password_change_right(snapshot),
         check_https(snapshot),
+        check_certificate(snapshot),
         check_ports(snapshot),
         check_autoblock(snapshot),
         check_firewall(snapshot),
@@ -579,6 +702,7 @@ def run_audit(snapshot: dict) -> list[Finding]:
         check_ftp(snapshot),
         check_smb1(snapshot),
         check_quickconnect(snapshot),
+        check_upnp(snapshot),
         *check_updates(snapshot),
         *check_storage(snapshot),
         *check_network(snapshot),
