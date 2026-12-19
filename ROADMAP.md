@@ -22,7 +22,7 @@ extrêmement simple à utiliser ; si une option complique l'écran, elle attend.
 | NAS | DSM | Rôle |
 |---|---|---|
 | DS411 | 6.2.4 | Test DSM 6 (vide, réservé aux essais) |
-| DS415+ | 7.1.1 | Test DSM 7 (vide, réservé aux essais) |
+| DS415+ | 7.1.1 Update 10 | Test DSM 7 (vide, réservé aux essais) |
 | DS214 (CNN) | 7.1.1 | En cours de configuration : dernier banc de test avant le DS416play |
 | DS416play | 7.2.1 | **En service** : validation finale seulement, si nécessaire |
 
@@ -36,7 +36,8 @@ si nécessaire, sur le DS416play.
 - [x] v0.2 : interface graphique, droits utilisateurs et groupes, plan dry-run
 - [x] Compatibilité DSM 6 (testée sur DS411) et DSM 7
 - [x] Tests automatiques sous Windows, Debian 12 et Ubuntu ; branche `main` protégée
-- [x] Bilan de sécurité en lecture seule (validé sur DSM 6), onglet Sécurité, infobulles
+- [x] Bilan de sécurité en lecture seule (validé sur DSM 6 et DSM 7), onglet Sécurité, infobulles
+- [x] Fonctionnement vérifié sur Windows 11 et Linux Mint (en plus de la CI Debian / Ubuntu / Windows)
 
 ## Simplicité (en continu, à chaque version)
 
@@ -55,10 +56,11 @@ si nécessaire, sur le DS416play.
 Aucune écriture, seulement de la lecture et des recommandations.
 
 - **DSM 6 : validé** sur le DS411 (DSM 6.2.4) le 14/12/2026 : 22 points sur 22 lus, résultats conformes à l'interface DSM, changement de réglage bien détecté (blocage automatique).
-- **DSM 7 : à valider** sur le DS415+ (noms de champs et chemins de menus).
+- **DSM 7 : validé** sur le DS415+ (DSM 7.1.1) le 19/12/2026, depuis Linux Mint : 22 points sur 22 lus ; SMB, blocage automatique, DoS et pare-feu vérifiés dans l'interface DSM.
 
-- [ ] Validation sur DS415+ (DSM 7)
-- [ ] Vérifier dans DSM 6 et DSM 7 chaque chemin de menu indiqué par le bilan
+- [x] Validation sur DS415+ (DSM 7)
+- [x] Chemins vérifiés : blocage automatique (DSM 6 et 7), protection DoS, pare-feu, SMB (DSM 7)
+- [ ] Vérifier les autres chemins de menus indiqués par le bilan
 
 - [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
 - [x] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)

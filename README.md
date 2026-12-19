@@ -14,7 +14,7 @@ Première brique du projet RelaxNAS : avant d'automatiser quoi que ce soit, l'ou
 
 ## Installation
 
-RelaxNAS fonctionne sous **Windows 11** et **Linux (Debian 12 de préférence)**,
+RelaxNAS fonctionne sous **Windows 11** et **Linux** (Debian 12, Linux Mint),
 avec Python 3.11 ou plus récent. Les deux systèmes sont vérifiés automatiquement
 à chaque modification (GitHub Actions).
 
@@ -107,5 +107,5 @@ python -m pytest tests/ -v
 
 - L'API interne de DSM n'est pas documentée officiellement par Synology ; certaines réponses peuvent varier selon la version. Les sections non lues sont signalées dans `meta.errors`.
 - DSM 6.2 : validé en lecture sur un DS411 (DSM 6.2.4). Les API Rsync et dossiers personnels portent un autre nom sur DSM 6 et ne sont pas encore lues.
-- Bilan de sécurité : validé sur DSM 6.2.4 (DS411) ; validation DSM 7 en cours. Un réglage que le NAS ne renvoie pas s'affiche « non vérifié », jamais « conforme ».
+- Bilan de sécurité : validé sur DSM 6.2.4 (DS411) et DSM 7.1.1 (DS415+). Un réglage que le NAS ne renvoie pas s'affiche « non vérifié », jamais « conforme ».
 - Interface graphique : la connexion d'un compte avec 2FA n'est pas encore gérée (utiliser la ligne de commande).
