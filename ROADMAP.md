@@ -3,6 +3,33 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
+## Point d'étape — 19/12/2026 (version 0.2.0a4)
+
+**Où on en est.** La lecture est complète et validée sur les deux versions de DSM :
+inventaire, interface graphique, assistant de connexion, bilan de sécurité de
+29 points, infobulles et page d'aide. RelaxNAS ne modifie encore rien sur les NAS.
+
+- DSM 7 (DS415+, 7.1.1) : 29 points sur 29 lus et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un.
+- DSM 6 (DS411, 6.2.4) : 22 points validés le 14/12 ; les 7 points ajoutés le 19/12 restent à essayer.
+- Windows 11 et Linux Mint : vérifiés à la main ; Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
+
+**À faire au travail, sur le DS411 (DSM 6)**
+1. Lancer `--bilan` avec la dernière version de `main` : les 7 nouveaux points doivent être lus, ou « non vérifié » (jamais un faux « conforme »).
+2. Vérifier dans DSM 6 les chemins marqués « * » dans `audit.py` (MENU_PATHS).
+
+**Prochaines étapes, dans l'ordre**
+1. Rapport imprimable (PDF) : dernière tâche de la partie lecture.
+2. v0.3 : écrire les droits des dossiers, en commençant par capturer les vraies requêtes DSM (DS415+, puis DS411).
+
+**Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
+- Ne jamais deviner un champ DSM : lire ce que le NAS renvoie vraiment, puis vérifier dans l'interface DSM. Exemples piégeux : `smb_min_protocol` 1 = SMB2 ; `enable_ntp` vaut « ntp » ; l'IPv6 n'est pas dans la liste des interfaces sur DSM 7.
+- Un réglage non lu donne « non vérifié », jamais « conforme ».
+- Les chemins de menus diffèrent entre DSM 6 et DSM 7 : un chemin par version.
+- RelaxNAS ne lance jamais l'assistant « Configurer le routeur » de DSM.
+- Tests d'écriture : DS411 et DS415+ (vides), puis DS214 du CNN, et seulement ensuite, si nécessaire, le DS416play en service.
+- Aucune donnée réelle (comptes, adresses, noms de dossiers) dans le code, les tests ou les pull requests.
+- Toute modification passe par une pull request avec les 4 tests au vert (`main` est protégée).
+
 ## Principe directeur : la simplicité avant tout
 
 RelaxNAS s'adresse d'abord aux **débutants**. Chaque fonction doit rester
@@ -47,7 +74,7 @@ si nécessaire, sur le DS416play.
 - [x] Remplacer les termes techniques restants par des mots simples (première passe : « dry-run », « instantané », « (s) », options de connexion)
 - [x] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
 
-## Reste de v0.2 : assistant de connexion
+## v0.2 : assistant de connexion (terminé)
 
 Validé sur le DS415+ (DSM 7.1.1) le 19/12/2026 depuis Linux Mint : port trouvé seul, arrêt sur certificat avant le mot de passe, arrêt après deux mots de passe refusés, interface graphique en « auto ».
 
