@@ -106,6 +106,8 @@ class FakeResponse:
 FAKE_METHOD_BLOCKLIST = set()
 FAKE_COMPOUND_BLOCKLIST = set()
 FAKE_MID_SESSION_403 = set()
+FAKE_ERROR_CODES: dict = {}  # (api, method) → code d'erreur DSM
+FAKE_NETWORK_ERRORS = set()  # {(api, method)} → lève une erreur réseau (kind is not None)
 SENT = []
 
 
@@ -149,9 +151,13 @@ def make_client(**kwargs):
             if (api, call_method) in FAKE_MID_SESSION_403:
                 return FakeResponse({"success": False, "error": {"code": 403}})
             key = (api, call_method)
+        if (api, call_method) in FAKE_NETWORK_ERRORS:
+            import requests
+            raise requests.exceptions.ConnectionError("simulated network error")
         blocked_compound = via_compound and (api, call_method) in FAKE_COMPOUND_BLOCKLIST
         if key not in FAKE_DATA or (api, call_method) in FAKE_METHOD_BLOCKLIST or blocked_compound:
-            sub = {"success": False, "error": {"code": 103}}
+            code = FAKE_ERROR_CODES.get((api, call_method), 103)
+            sub = {"success": False, "error": {"code": code}}
         else:
             sub = {"success": True, "data": FAKE_DATA[key]}
         if via_compound:
@@ -467,3 +473,92 @@ def test_account_state_reads_dsm_strings():
     assert account_state("now") == " [désactivé]"
     assert account_state(True) == " [désactivé]"
     assert account_state("2027/1/31") == " [expire le 2027/1/31]"
+
+
+def test_users_detail_stops_on_network_error():
+    """_users_detail s'arrête aussi sur erreur réseau (kind is not None),
+    pas seulement sur erreur de session."""
+    from relaxnas.inventory import Inventory
+
+    client = make_client()
+    client.login("admin_tool", "secret")
+    inventory = Inventory(client)
+    inventory.sections["users"] = {
+        "users": [{"name": "alice"}, {"name": "bob"}, {"name": "charlie"}]
+    }
+
+    calls = []
+
+    def fake_call(api, method, version=1, params=None, http_method="get"):
+        calls.append(params.get("name") if params else None)
+        if params and params.get("name") == "bob":
+            raise DsmError("réseau coupé", kind="unreachable")
+        return {"name": params.get("name"), "cannot_chg_passwd": False}
+
+    client.call = fake_call
+    details = inventory._users_detail()
+
+    # alice traitée, bob en erreur réseau → charlie n'est PAS traité
+    assert calls == ["alice", "bob"]
+    assert "alice" in details
+    assert "bob" not in details
+    assert "charlie" not in details
+
+
+def test_users_detail_continues_on_api_error():
+    """_users_detail continue sur une erreur API simple (pas session, pas réseau)."""
+    from relaxnas.inventory import Inventory
+
+    client = make_client()
+    client.login("admin_tool", "secret")
+    inventory = Inventory(client)
+    inventory.sections["users"] = {
+        "users": [{"name": "alice"}, {"name": "bob"}, {"name": "charlie"}]
+    }
+
+    calls = []
+
+    def fake_call(api, method, version=1, params=None, http_method="get"):
+        calls.append(params.get("name") if params else None)
+        if params and params.get("name") == "bob":
+            raise DsmError("paramètre invalide", code=101)
+        return {"name": params.get("name"), "cannot_chg_passwd": False}
+
+    client.call = fake_call
+    details = inventory._users_detail()
+
+    # bob en erreur API → charlie EST quand même traité
+    assert calls == ["alice", "bob", "charlie"]
+    assert "alice" in details
+    assert "charlie" in details
+
+
+def test_share_permissions_stops_on_session_error():
+    """collect_share_permissions s'arrête complètement sur erreur de session,
+    pas seulement la boucle interne."""
+    import tests.test_inventory as mod
+
+    client = make_client()
+    client.login("admin_tool", "secret")
+    inventory = Inventory(client)
+    inventory.sections["shares"] = {
+        "shares": [{"name": "home"}, {"name": "Photos"}, {"name": "Docs"}]
+    }
+    inventory.client.api_info(["SYNO.Core.Share.Permission"])
+
+    attempted = []
+
+    def fake_try_variants(family, api, variants):
+        # Récupère le nom du share depuis les params de la première variante
+        name = variants[0].params.get("name")
+        attempted.append(name)
+        if name == "home":
+            raise DsmError("session expirée", code=106)
+        return {"items": []}
+
+    inventory.try_variants = fake_try_variants
+    inventory.collect_share_permissions()
+
+    # home échoue avec session expirée → Photos et Docs ne sont PAS essayés
+    assert attempted == ["home"]
+    assert inventory.sections.get("share_permissions") is None or "Photos" not in inventory.sections.get("share_permissions", {})

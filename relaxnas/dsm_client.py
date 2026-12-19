@@ -283,11 +283,12 @@ class DsmClient:
     def logout(self) -> None:
         if not self.sid:
             return
+        version = self.best_version(AUTH_API, 6) or 6
         try:
             self._call(
                 AUTH_API,
                 "logout",
-                version=6,
+                version=version,
                 params={"session": AUTH_SESSION},
                 path=self.resolved_paths.get(AUTH_API),
             )

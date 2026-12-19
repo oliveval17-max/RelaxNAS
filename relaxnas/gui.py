@@ -434,6 +434,9 @@ class RelaxNasApp:
                 self.root.after(0, lambda: self._on_loaded(snapshot, None, found.note))
             except DsmError as exc:
                 self.root.after(0, lambda exc=exc: self._on_loaded(None, exc))
+            except Exception as exc:
+                self.root.after(0, lambda exc=exc: self._on_loaded(
+                    None, DsmError(f"Erreur inattendue : {exc}")))
             finally:
                 if client is not None:
                     client.logout()
