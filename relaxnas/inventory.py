@@ -28,6 +28,7 @@ API_NAMES = [
     "SYNO.Core.FileServ.Rsync",
     "SYNO.Core.FileServ.Home",
     "SYNO.Core.User.Home",
+    "SYNO.Core.Network.IPv6",
     "SYNO.Core.Terminal",
     "SYNO.Core.Security.AutoBlock",
     "SYNO.FileStation.Info",
@@ -448,7 +449,34 @@ class Inventory:
                 if exc.code in SESSION_ERRORS:
                     break
         security["users_detail"] = self._users_detail()
+        ipv6 = self._ipv6(security.get("interfaces"))
+        if ipv6 is not None:
+            security["ipv6"] = ipv6
         self.sections["security"] = security
+
+    def _ipv6(self, interfaces: Any) -> dict[str, Any] | None:
+        """Adresses IPv6 de chaque carte connectée (absentes de la liste des interfaces sur DSM 7)."""
+        api = "SYNO.Core.Network.IPv6"
+        if not self.client.has_api(api) or not isinstance(interfaces, list):
+            return None
+        version = self.version_for(api) or 1
+        result: dict[str, Any] = {}
+        for iface in interfaces:
+            if not isinstance(iface, dict):
+                continue
+            name = iface.get("ifname") or iface.get("id")
+            if not name or str(iface.get("status", "connected")).lower() not in ("connected", "up"):
+                continue
+            variants = [
+                Variant("get", version, {"ifname": name}, "get"),
+                Variant("get", version, {"ifname": name}, "compound"),
+                Variant("list", version, {"ifname": name}, "get"),
+            ]
+            try:
+                result[name] = self.try_variants("ipv6", api, variants)
+            except DsmError as exc:
+                self.note_warning("security.ipv6", f"{name} : {exc}")
+        return result or None
 
     def _users_detail(self) -> dict[str, Any]:
         """Détail de chaque compte (dont « ne peut pas changer son mot de passe »),

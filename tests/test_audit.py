@@ -29,6 +29,7 @@ BASE = {
         "password_expiry": {"password_expire_enable": False},
         "account_protection": {"enable": True},
         "snmp": {"enable_snmp": False},
+        "ipv6": {"eth0": {"addrs": [{"addr": "fe80::211:32ff:fe00:1", "prefix_length": 64}]}},
         "certificates": {"certificates": [{
             "is_default": True, "is_broken": False,
             "issuer": {"common_name": "R11"}, "valid_till": "Dec 31 23:59:59 2099 GMT"}]},
@@ -281,6 +282,17 @@ def test_ipv6_public_without_firewall_warns():
     assert by_id(run_audit(snap))["ipv6"].status == "info"
     snap["security"]["interfaces"] = [{"ip": "192.168.1.6", "ipv6": ["fe80::1/64", "fd00::5/64"]}]
     assert by_id(run_audit(snap))["ipv6"].status == "ok"
+
+
+def test_ipv6_not_read_is_unknown_not_ok():
+    """Cas réel DS415+ : la liste des interfaces ne contient que l'IPv4."""
+    snap = clone()
+    snap["security"]["interfaces"] = [{"ifname": "eth0", "ip": "192.168.1.6", "use_dhcp": True}]
+    snap["security"].pop("ipv6", None)
+    assert by_id(run_audit(snap))["ipv6"].status == "unknown"
+    snap["security"]["ipv6"] = {"eth0": {"addrs": [{"addr": "2a01:db8::5", "prefix_length": 64}]}}
+    snap["security"]["firewall"] = {"enable_firewall": False}
+    assert by_id(run_audit(snap))["ipv6"].status == "warn"
 
 
 def test_snmp_and_account_protection():

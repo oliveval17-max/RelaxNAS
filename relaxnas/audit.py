@@ -359,10 +359,15 @@ def check_ipv6(snapshot: dict) -> Finding:
                  "contrairement à l'adresse 192.168… du réseau local. Il est alors protégé seulement par "
                  "le pare-feu IPv6 de la box (souvent désactivé par défaut) ou par celui du NAS.")
     title = "Adresse IPv6 publique"
-    interfaces = (snapshot.get("security") or {}).get("interfaces")
-    if interfaces is None:
-        return Finding("ipv6", "network", title, "unknown", "Interfaces réseau non lues.", help=help_text)
-    public = any(_is_public_ipv6(s) for s in _collect_strings(interfaces))
+    security = snapshot.get("security") or {}
+    # Les adresses IPv6 sont lues à part (DSM 7) ; à défaut, on les cherche dans les interfaces.
+    sources = [security.get("ipv6"), security.get("interfaces")]
+    texts = [t for src in sources if src is not None for t in _collect_strings(src)]
+    if not any(":" in t for t in texts):
+        # Aucune adresse IPv6 lue : on ne peut pas conclure « aucune adresse publique ».
+        return Finding("ipv6", "network", title, "unknown", "Adresses IPv6 non lues sur ce NAS.",
+                       help=help_text)
+    public = any(_is_public_ipv6(t) for t in texts)
     if not public:
         return Finding("ipv6", "network", title, "ok", "Aucune adresse IPv6 publique.", help=help_text)
     firewall = as_bool(find((snapshot.get("security") or {}).get("firewall"),
