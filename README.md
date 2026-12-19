@@ -82,7 +82,7 @@ python -m relaxnas 192.168.1.6 --insecure --bilan          # lecture du NAS + bi
 python -m relaxnas --depuis relaxnas_snapshot_xxx.json     # bilan d'un instantané déjà enregistré
 ```
 
-Chaque point est classé **risqué**, **à améliorer**, **conforme**, **information**
+Les 26 points du bilan sont classés **risqué**, **à améliorer**, **conforme**, **information**
 ou **non vérifié**, avec une explication simple et l'endroit où le régler dans DSM.
 La 2FA est toujours une simple information : RelaxNAS ne l'impose jamais.
 Dans l'interface graphique : onglet **Bilan de sécurité** ; survoler les « ? »

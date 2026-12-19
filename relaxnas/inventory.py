@@ -27,6 +27,7 @@ API_NAMES = [
     "SYNO.Core.FileServ.NFS",
     "SYNO.Core.FileServ.Rsync",
     "SYNO.Core.FileServ.Home",
+    "SYNO.Core.User.Home",
     "SYNO.Core.Terminal",
     "SYNO.Core.Security.AutoBlock",
     "SYNO.FileStation.Info",
@@ -48,6 +49,10 @@ SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
     ("dos", "SYNO.Core.Security.DoS", "get", {}),
     ("ntp", "SYNO.Core.Region.NTP", "get", {}),
     ("storage", "SYNO.Storage.CGI.Storage", "load_info", {}),
+    ("password_expiry", "SYNO.Core.User.PasswordExpiry", "get", {}),
+    ("certificates", "SYNO.Core.Certificate.CRT", "list", {}),
+    ("router_conf", "SYNO.Core.PortForwarding.RouterConf", "get", {}),
+    ("quickconnect_upnp", "SYNO.Core.QuickConnect.Upnp", "get", {}),
     (
         "admin_members",
         "SYNO.Core.Group.Member",
@@ -403,8 +408,11 @@ class Inventory:
             ("SYNO.Core.FileServ.FTP", "ftp"),
             ("SYNO.Core.FileServ.NFS", "nfs"),
             ("SYNO.Core.FileServ.Rsync", "rsync"),
-            ("SYNO.Core.FileServ.Home", "user_home"),
+            # DSM 7 : le service « dossiers personnels » est sous SYNO.Core.User.Home.
+            (("SYNO.Core.FileServ.Home", "SYNO.Core.User.Home"), "user_home"),
         ]:
+            if isinstance(api, tuple):
+                api = next((a for a in api if self.client.has_api(a)), api[0])
             result = self.probe(f"services.{key}", api, "get")
             if result is not None:
                 services[key] = result
@@ -437,7 +445,28 @@ class Inventory:
                 self.note_warning(f"security.{key}", str(exc))
                 if exc.code in SESSION_ERRORS:
                     break
+        security["users_detail"] = self._users_detail()
         self.sections["security"] = security
+
+    def _users_detail(self) -> dict[str, Any]:
+        """Détail de chaque compte (dont « ne peut pas changer son mot de passe »),
+        que DSM ne renvoie pas dans la liste des comptes."""
+        details: dict[str, Any] = {}
+        users = (self.sections.get("users") or {}).get("users") or []
+        version = self.version_for("SYNO.Core.User") or 1
+        for user in users:
+            name = user.get("name") if isinstance(user, dict) else None
+            if not name:
+                continue
+            try:
+                details[name] = self.client.call(
+                    "SYNO.Core.User", "get", version=version,
+                    params={"name": name, "additional": json.dumps(["cannot_chg_passwd"])},
+                )
+            except DsmError as exc:
+                self.note_warning("security.users_detail", str(exc))
+                break
+        return details
 
     def _dos_per_adapter(self, api: str, version: int, interfaces: Any) -> Any:
         """DSM 6 attend le nom de la carte réseau pour la protection DoS (code 114 sinon)."""

@@ -26,6 +26,13 @@ BASE = {
         "admin_members": {"users": [{"name": "admin"}, {"name": "alice"}]},
         "interfaces": [{"ip": "192.168.1.6", "use_dhcp": False}],
         "ntp": {"enable_ntp": True, "server": "pool.ntp.org"},
+        "password_expiry": {"password_expire_enable": False},
+        "certificates": {"certificates": [{
+            "is_default": True, "is_broken": False,
+            "issuer": {"common_name": "R11"}, "valid_till": "Dec 31 23:59:59 2099 GMT"}]},
+        "router_conf": {"router_brand": "", "router_model": ""},
+        "quickconnect_upnp": {"enabled": True},
+        "users_detail": {"alice": {"users": [{"name": "alice", "cannot_chg_passwd": False}]}},
         "storage": {
             "disks": [{"name": "Disque 1", "smart_status": "normal", "temp": 38}],
             "volumes": [{"display_name": "Volume 1", "status": "normal",
@@ -177,3 +184,60 @@ def test_manual_time_and_no_auto_update():
     f = by_id(run_audit(snap))
     assert f["ntp"].status == "warn"
     assert f["auto_update"].status == "warn"
+
+
+# Valeurs réelles lues sur DS415+ / DSM 7.1.1 (19/12/2026)
+DS415 = {
+    "password_expiry": {"allow_reset_after_expired": True, "enable_login_prompt": False,
+                        "password_expire_enable": False},
+    "certificates": {"certificates": [{
+        "id": "x", "is_broken": False, "is_default": True,
+        "issuer": {"common_name": "Synology Inc. CA", "organization": "Synology Inc."},
+        "subject": {"common_name": "synology"}, "valid_till": "Jun 10 08:11:36 2030 GMT"}]},
+    "router_conf": {"router_brand": "", "router_model": "", "support_upnp": ""},
+    "quickconnect_upnp": {"enabled": True},
+    "quickconnect": {"enabled": False},
+}
+
+
+def test_real_ds415_values():
+    snap = clone()
+    snap["security"].update(DS415)
+    f = by_id(run_audit(snap))
+    assert f["password_expiry"].status == "info"
+    assert "Désactivée" in f["password_expiry"].detail
+    assert f["certificate"].status == "info"
+    assert "Synology" in f["certificate"].detail and "2030" in f["certificate"].detail
+    assert f["upnp"].status == "ok"   # QuickConnect désactivé : son UPnP est sans effet
+
+
+def test_upnp_warns_when_quickconnect_can_open_ports():
+    snap = clone()
+    snap["security"]["quickconnect"] = {"enabled": True}
+    snap["security"]["quickconnect_upnp"] = {"enabled": True}
+    assert by_id(run_audit(snap))["upnp"].status == "warn"
+
+
+def test_certificate_expired_and_soon():
+    from datetime import datetime, timezone
+
+    from relaxnas.audit import check_certificate
+
+    snap = clone()
+    cert = snap["security"]["certificates"]["certificates"][0]
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    cert["valid_till"] = "Dec 1 00:00:00 2026 GMT"
+    assert check_certificate(snap, now).status == "risk"
+    cert["valid_till"] = "Jan 10 00:00:00 2027 GMT"
+    assert check_certificate(snap, now).status == "warn"
+    cert["valid_till"] = "unparsable"
+    assert check_certificate(snap, now).status == "ok"
+
+
+def test_password_change_right_is_information():
+    snap = clone()
+    snap["security"]["users_detail"] = {"alice": {"users": [{"cannot_chg_passwd": True}]}}
+    f = by_id(run_audit(snap))["password_change_right"]
+    assert f.status == "info" and "ne peuvent pas : alice" in f.detail
+    snap["security"]["users_detail"] = {}
+    assert by_id(run_audit(snap))["password_change_right"].status == "unknown"
