@@ -101,6 +101,83 @@ def as_int(value: Any) -> int | None:
         return None
 
 
+# ------------------------------------------------------------- chemins dans DSM
+
+# (DSM 6, DSM 7) pour chaque point. Les chemins DSM 7 ont été vérifiés un par un
+# sur le DS415+ (DSM 7.1.1) le 19/12/2026 ; les chemins DSM 6 marqués « * » restent
+# à vérifier sur le DS411.
+P = "Panneau de configuration → "
+MENU_PATHS: dict[str, tuple[str, str]] = {
+    "account_admin": (P + "Utilisateur → sélectionner « admin » → Modifier → « Désactiver ce compte » *",
+                      P + "Utilisateur et groupe → Utilisateur → sélectionner « admin » → Modifier → « Désactiver ce compte »"),
+    "account_guest": (P + "Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte » *",
+                      P + "Utilisateur et groupe → Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte »"),
+    "admin_count": (P + "Groupe → administrators → Modifier → Membres *",
+                    P + "Utilisateur et groupe → Groupe → administrators → Modifier → Membres"),
+    "2fa": (P + "Utilisateur → Avancé → Vérification en 2 étapes *",
+            P + "Sécurité → Compte → Authentification à 2 facteurs"),
+    "account_protection": (P + "Sécurité → Compte → Protection du compte *",
+                           P + "Sécurité → Compte → Protection du compte"),
+    "password_rules": (P + "Utilisateur → Avancé → Paramètres du mot de passe *",
+                       P + "Utilisateur et groupe → Avancé → Configuration du mot de passe"),
+    "password_expiry": (P + "Utilisateur → Avancé → Expiration du mot de passe *",
+                        P + "Utilisateur et groupe → Avancé → Expiration du mot de passe"),
+    "password_change_right": (P + "Utilisateur → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte » *",
+                              P + "Utilisateur et groupe → Utilisateur → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte »"),
+    "certificate": (P + "Sécurité → Certificat", P + "Sécurité → Certificat"),
+    "https_redirect": (P + "Réseau → Paramètres DSM → « Rediriger automatiquement les connexions HTTP vers HTTPS »",
+                       P + "Portail de connexion → DSM → Services Web → « Rediriger automatiquement les connexions HTTP vers HTTPS »"),
+    "ports": (P + "Réseau → Paramètres DSM", P + "Portail de connexion → DSM → Services Web"),
+    "autoblock": (P + "Sécurité → Compte → Blocage auto", P + "Sécurité → Protection → Blocage auto"),
+    "firewall": (P + "Sécurité → Pare-feu", P + "Sécurité → Pare-feu"),
+    "dos": (P + "Sécurité → Protection → Protection DoS *", P + "Sécurité → Protection → Protection DoS"),
+    "ssh": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
+    "telnet": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
+    "snmp": (P + "Terminal & SNMP → SNMP", P + "Terminal & SNMP → SNMP"),
+    "ftp": (P + "Services de fichiers → FTP *", P + "Services de fichiers → FTP → FTP / FTPS"),
+    "smb1": (P + "Services de fichiers → SMB/AFP/NFS → SMB → Paramètres avancés → Protocole SMB minimum",
+             P + "Services de fichiers → SMB → Paramètres avancés → Général → Protocole SMB minimum"),
+    "quickconnect": (P + "Accès externe → QuickConnect", P + "Accès externe → QuickConnect"),
+    "upnp": (P + "Accès externe → Configuration du routeur",
+             P + "Accès externe → Configuration du routeur (ne pas lancer l'assistant « Configurer le routeur » sans raison : il peut ouvrir des ports sur la box)"),
+    "dsm_version": (P + "Mise à jour et restauration → Mise à jour du DSM",
+                    P + "Mise à jour et restauration → Mise à jour du DSM"),
+    "auto_update": (P + "Mise à jour et restauration → Mise à jour du DSM → Paramètres de mise à jour *",
+                    P + "Mise à jour et restauration → Mise à jour du DSM → Options de mise à jour"),
+    "identity": (P + "Réseau → Général", P + "Réseau → Général"),
+    "ip": (P + "Réseau → Interface réseau → LAN → Modifier", P + "Réseau → Interface réseau → LAN 1 → Modifier"),
+    "ipv6": ("Interface de la box (pare-feu IPv6) ou " + P + "Sécurité → Pare-feu",
+             "Interface de la box (pare-feu IPv6) ou " + P + "Sécurité → Pare-feu"),
+    "ntp": (P + "Options régionales → Heure *", P + "Options régionales → Temps → Paramètres de l'heure"),
+}
+
+
+def dsm_major(snapshot: dict) -> int | None:
+    info = snapshot.get("dsm_info") or {}
+    for value in (info.get("version_string"), info.get("version"), info.get("productversion")):
+        if isinstance(value, str):
+            digits = value.replace("DSM", "").strip()
+            if digits[:1].isdigit():
+                return int(digits[:1])
+    major = as_int(info.get("major"))
+    return major
+
+
+def apply_menu_paths(snapshot: dict, findings: list["Finding"]) -> None:
+    major = dsm_major(snapshot)
+    for finding in findings:
+        paths = MENU_PATHS.get(finding.id)
+        if not paths:
+            continue
+        dsm6, dsm7 = paths
+        if major is not None and major <= 6:
+            finding.where = dsm6.rstrip(" *")
+        elif major is not None:
+            finding.where = dsm7
+        else:
+            finding.where = f"DSM 7 : {dsm7}\nDSM 6 : {dsm6.rstrip(' *')}"
+
+
 # ------------------------------------------------------------------------- règles
 
 
@@ -219,6 +296,84 @@ def check_password_policy(snapshot: dict) -> Finding:
                    "ok" if good else "warn", detail,
                    advice="" if good else "Demander au moins 8 caractères, avec majuscules, minuscules et chiffres.",
                    help=help_text, where=where)
+
+
+def check_account_protection(snapshot: dict) -> Finding:
+    help_text = ("La protection du compte complète le blocage automatique : au lieu de bannir une "
+                 "adresse, elle protège un compte attaqué depuis plusieurs appareils différents.")
+    data = (snapshot.get("security") or {}).get("account_protection")
+    value = as_bool(find(data, "enable", "enabled", "enable_smartblock")) if data is not None else None
+    title = "Protection du compte"
+    if value is None:
+        return Finding("account_protection", "protection", title, "unknown",
+                       "Réglage non lu sur ce NAS.", help=help_text)
+    if value:
+        return Finding("account_protection", "protection", title, "ok", "Activée.", help=help_text)
+    return Finding("account_protection", "protection", title, "info",
+                   "Désactivée (le blocage automatique reste la protection principale).",
+                   advice="L'activer apporte une protection de plus, sans contrainte au quotidien.",
+                   help=help_text)
+
+
+def check_snmp(snapshot: dict) -> Finding:
+    help_text = ("SNMP sert à surveiller le NAS depuis un logiciel de supervision. Ses versions 1 et 2c "
+                 "ne chiffrent rien et n'ont pour mot de passe qu'une « communauté » : à laisser fermé "
+                 "si tu n'en as pas l'usage.")
+    data = (snapshot.get("security") or {}).get("snmp")
+    title = "Surveillance réseau (SNMP)"
+    if data is None:
+        return Finding("snmp", "services", title, "unknown", "Réglage non lu sur ce NAS.", help=help_text)
+    enabled = as_bool(find(data, "enable_snmp", "snmp_enable", "enable"))
+    if enabled is None:
+        return Finding("snmp", "services", title, "unknown", "Réglage non reconnu.", help=help_text)
+    if not enabled:
+        return Finding("snmp", "services", title, "ok", "Désactivé.", help=help_text)
+    v1v2 = as_bool(find(data, "enable_snmpv1v2c", "enable_v1v2c", "snmpv1v2c", "enable_snmp_v1v2"))
+    if v1v2:
+        return Finding("snmp", "services", title, "warn", "Activé en version 1/2c (non chiffrée).",
+                       advice="Le désactiver, ou n'utiliser que SNMPv3 avec mot de passe.", help=help_text)
+    return Finding("snmp", "services", title, "info", "Activé.", help=help_text)
+
+
+def _is_public_ipv6(value: Any) -> bool:
+    if not isinstance(value, str) or ":" not in value:
+        return False
+    text = value.split("/")[0].strip().lower()
+    if not text or text.startswith(("fe80", "fc", "fd", "::1")) or text == "::":
+        return False
+    return text[0] in "23"  # adresses globales : 2000::/3
+
+
+def _collect_strings(data: Any) -> list[str]:
+    if isinstance(data, str):
+        return [data]
+    if isinstance(data, dict):
+        return [s for v in data.values() for s in _collect_strings(v)]
+    if isinstance(data, list):
+        return [s for v in data for s in _collect_strings(v)]
+    return []
+
+
+def check_ipv6(snapshot: dict) -> Finding:
+    help_text = ("Avec l'IPv6, le NAS peut recevoir une adresse « publique » joignable depuis Internet, "
+                 "contrairement à l'adresse 192.168… du réseau local. Il est alors protégé seulement par "
+                 "le pare-feu IPv6 de la box (souvent désactivé par défaut) ou par celui du NAS.")
+    title = "Adresse IPv6 publique"
+    interfaces = (snapshot.get("security") or {}).get("interfaces")
+    if interfaces is None:
+        return Finding("ipv6", "network", title, "unknown", "Interfaces réseau non lues.", help=help_text)
+    public = any(_is_public_ipv6(s) for s in _collect_strings(interfaces))
+    if not public:
+        return Finding("ipv6", "network", title, "ok", "Aucune adresse IPv6 publique.", help=help_text)
+    firewall = as_bool(find((snapshot.get("security") or {}).get("firewall"),
+                            "enable_firewall", "enable", "enabled"))
+    if firewall:
+        return Finding("ipv6", "network", title, "info",
+                       "Le NAS a une adresse IPv6 publique ; son pare-feu est activé.", help=help_text)
+    return Finding("ipv6", "network", title, "warn",
+                   "Le NAS a une adresse IPv6 publique et son pare-feu est désactivé.",
+                   advice="Vérifier que le pare-feu IPv6 de la box est actif, ou activer le pare-feu du NAS.",
+                   help=help_text)
 
 
 def check_password_expiry(snapshot: dict) -> Finding:
@@ -698,15 +853,19 @@ def run_audit(snapshot: dict) -> list[Finding]:
         check_autoblock(snapshot),
         check_firewall(snapshot),
         check_dos(snapshot),
+        check_account_protection(snapshot),
         *check_terminal(snapshot),
         check_ftp(snapshot),
         check_smb1(snapshot),
         check_quickconnect(snapshot),
         check_upnp(snapshot),
+        check_snmp(snapshot),
         *check_updates(snapshot),
         *check_storage(snapshot),
         *check_network(snapshot),
+        check_ipv6(snapshot),
     ]
+    apply_menu_paths(snapshot, findings)
     return findings
 
 

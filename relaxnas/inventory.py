@@ -53,6 +53,8 @@ SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
     ("certificates", "SYNO.Core.Certificate.CRT", "list", {}),
     ("router_conf", "SYNO.Core.PortForwarding.RouterConf", "get", {}),
     ("quickconnect_upnp", "SYNO.Core.QuickConnect.Upnp", "get", {}),
+    ("account_protection", "SYNO.Core.SmartBlock", "get", {}),
+    ("snmp", "SYNO.Core.SNMP", "get", {}),
     (
         "admin_members",
         "SYNO.Core.Group.Member",
