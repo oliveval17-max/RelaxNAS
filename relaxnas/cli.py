@@ -12,7 +12,7 @@ import urllib3
 
 from .audit import count_by_status, format_report, run_audit
 from .textes import resume_bilan
-from .connect import WRONG_PASSWORD, LoginGuard, find_nas
+from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from .dsm_client import DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import SERVICE_ENABLE_KEYS, Inventory
@@ -33,7 +33,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "host",
         nargs="?",
         default=None,
-        help="Adresse du NAS (ex. 192.168.1.6) — optionnel avec --gui",
+        help="Adresse du NAS (ex. 192.168.1.6 ou 192.168.1.6:5001) — optionnel avec --gui",
     )
     parser.add_argument(
         "--gui",
@@ -101,9 +101,10 @@ def run(args: argparse.Namespace) -> int:
     if args.insecure:
         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-    print(f"Recherche du NAS {args.host}…")
     try:
-        found = find_nas(args.host, port=args.port, scheme=args.scheme, verify=not args.insecure)
+        address = parse_address(args.host, args.port, args.scheme)
+        print(f"Recherche du NAS {address.host}…")
+        found = find_nas(address.host, port=address.port, scheme=address.scheme, verify=not args.insecure)
     except DsmError as exc:
         print(f"[ERREUR] {exc}", file=sys.stderr)
         return 2
@@ -120,12 +121,12 @@ def run(args: argparse.Namespace) -> int:
             login_with_2fa(client, account, password)
             break
         except DsmError as exc:
-            guard.record(args.host, account, exc)
-            if exc.code == WRONG_PASSWORD and not guard.blocked(args.host, account):
-                print(f"[ATTENTION] {guard.message(args.host, account)}")
+            guard.record(address.host, account, exc)
+            if exc.code == WRONG_PASSWORD and not guard.blocked(address.host, account):
+                print(f"[ATTENTION] {guard.message(address.host, account)}")
                 continue
             if exc.code == WRONG_PASSWORD:
-                print(f"[ERREUR] {guard.message(args.host, account)}", file=sys.stderr)
+                print(f"[ERREUR] {guard.message(address.host, account)}", file=sys.stderr)
             else:
                 print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
             return 2

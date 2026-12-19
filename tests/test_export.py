@@ -1,25 +1,21 @@
 """Tests de l'export JSON : nom de fichier et timezone."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from relaxnas.export import snapshot_filename
 
 
-def test_snapshot_filename_uses_local_time():
-    """snapshot_filename utilise l'heure locale (datetime naive), pas UTC.
+def test_snapshot_filename_uses_local_time(monkeypatch):
+    """Sans heure fournie, le nom du fichier porte l'heure de l'ordinateur, pas l'heure UTC
+    (contrairement à meta.exported_at)."""
 
-    C'est voulu : le nom du fichier reflète l'heure locale de l'utilisateur,
-    contrairement à meta.exported_at qui est en UTC.
-    """
-    # Un datetime naive (heure locale) doit être accepté tel quel.
-    local = datetime(2026, 12, 19, 14, 30, 0)
-    name = snapshot_filename("192.168.1.6", now=local)
-    assert name == "relaxnas_snapshot_192.168.1.6_20261219_143000.json"
+    class Horloge(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 19, 14, 30) if tz is None else cls(2026, 12, 19, 13, 30, tzinfo=tz)
 
-    # Un datetime UTC aware est aussi acceptable (converti implicitement).
-    utc = datetime(2026, 12, 19, 14, 30, 0, tzinfo=timezone.utc)
-    name = snapshot_filename("nas", now=utc)
-    assert name == "relaxnas_snapshot_nas_20261219_143000.json"
+    monkeypatch.setattr("relaxnas.export.datetime", Horloge)
+    assert snapshot_filename("192.168.1.6") == "relaxnas_snapshot_192.168.1.6_20261219_143000.json"
 
 
 def test_snapshot_filename_sanitizes_host():

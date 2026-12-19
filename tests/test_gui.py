@@ -143,3 +143,64 @@ def test_help_window_and_wording(root):
     assert "(s)" not in app.lbl_changed.cget("text")
     app._on_view("Bilan de sécurité")
     root.update_idletasks()
+
+
+def _fill_login(app, host, port=""):
+    for entry, value in ((app.ent_host, host), (app.ent_port, port),
+                         (app.ent_user, "bob"), (app.ent_pass, "secret")):
+        entry.delete(0, "end")
+        entry.insert(0, value)
+
+
+def test_gui_understands_address_with_port(root, monkeypatch):
+    from relaxnas import gui
+
+    asked = []
+
+    class Thread:
+        def __init__(self, target, daemon):
+            self.start = target
+
+    def fake_find(host, **kw):
+        asked.append((host, kw["port"], kw["scheme"]))
+        raise gui.DsmError("fin de l'essai")
+
+    monkeypatch.setattr(gui.threading, "Thread", Thread)
+    monkeypatch.setattr(gui, "find_nas", fake_find)
+    app = gui.RelaxNasApp(root)
+    for text in ("192.168.1.6:5001", "https://192.168.1.6:5001/"):
+        _fill_login(app, text)
+        app._connect()
+        root.update()
+        assert "fin de l'essai" in app.lbl_status.cget("text")
+    assert asked == [("192.168.1.6", 5001, None), ("192.168.1.6", 5001, "https")]
+
+
+def test_gui_explains_bad_address_and_stays_usable(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    _fill_login(app, "192.168.1.600")
+    app._connect()
+    assert "quatre nombres" in app.lbl_status.cget("text")
+    assert app.btn_connect.cget("state") == "normal"
+
+
+def test_gui_unexpected_error_unlocks_the_window(root, monkeypatch):
+    from relaxnas import gui
+
+    class Thread:
+        def __init__(self, target, daemon):
+            self.start = target
+
+    def broken(*args, **kw):
+        raise ValueError("imprévu")
+
+    monkeypatch.setattr(gui.threading, "Thread", Thread)
+    monkeypatch.setattr(gui, "find_nas", broken)
+    app = gui.RelaxNasApp(root)
+    _fill_login(app, "192.168.1.6")
+    app._connect()
+    root.update()
+    assert "Erreur inattendue" in app.lbl_status.cget("text")
+    assert app.btn_connect.cget("state") == "normal"
