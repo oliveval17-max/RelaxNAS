@@ -19,6 +19,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
+from .textes import accord, nb, resume_bilan
+
 STATUS_LABELS = {
     "risk": "Risqué",
     "warn": "À améliorer",
@@ -236,7 +238,8 @@ def check_admin_count(snapshot: dict) -> Finding:
     names = [m.get("name") if isinstance(m, dict) else m for m in members]
     active = [n for n in names if n and not _disabled(users.get(n, {}))]
     count = len(active)
-    detail = f"{count} administrateur(s) actif(s) : {', '.join(active)}." if active else "Aucun administrateur actif trouvé."
+    detail = (f"{nb(count, 'administrateur')} {accord(count, 'actif', 'actifs')} : {', '.join(active)}."
+              if active else "Aucun administrateur actif trouvé.")
     if count <= 2:
         return Finding("admin_count", "accounts", "Nombre d'administrateurs", "ok", detail,
                        help=help_text, where=where)
@@ -465,7 +468,7 @@ def check_certificate(snapshot: dict, now: datetime | None = None) -> Finding:
     validity = f" Valable jusqu'au {until:%d/%m/%Y}." if until else ""
     if "synology" in issuer.lower():
         return Finding("certificate", "access", "Certificat HTTPS", "info",
-                       "Certificat d'origine de Synology (auto-signé) : normal sur un réseau local." + validity,
+                       "Certificat d'origine de Synology : normal sur un réseau local." + validity,
                        help=help_text, where=where)
     return Finding("certificate", "access", "Certificat HTTPS", "ok",
                    f"Certificat délivré par {issuer or 'une autorité reconnue'}." + validity,
@@ -739,15 +742,15 @@ def check_storage(snapshot: dict) -> list[Finding]:
                                 help=disk_help, where=where))
     elif bad:
         findings.append(Finding("disks", "disks", "État des disques", "risk",
-                                "Disque(s) en mauvais état : " + ", ".join(bad) + ".",
+                                accord(len(bad), "Disque en mauvais état : ", "Disques en mauvais état : ") + ", ".join(bad) + ".",
                                 advice="Sauvegarder les données et remplacer le disque concerné.",
                                 help=disk_help, where=where))
     else:
         findings.append(Finding("disks", "disks", "État des disques", "ok",
-                                f"{len(names)} disque(s) en bon état.", help=disk_help, where=where))
+                                f"{nb(len(names), 'disque')} en bon état.", help=disk_help, where=where))
     if hot:
         findings.append(Finding("disk_temp", "disks", "Température des disques", "warn",
-                                "Disque(s) chaud(s) : " + ", ".join(hot) + ".",
+                                accord(len(hot), "Disque chaud : ", "Disques chauds : ") + ", ".join(hot) + ".",
                                 advice="Vérifier la ventilation et l'emplacement du NAS.",
                                 help="Au-delà d'environ 55 °C, les disques s'usent plus vite.", where=where))
 
@@ -770,17 +773,17 @@ def check_storage(snapshot: dict) -> list[Finding]:
     if seen:
         if issues:
             findings.append(Finding("volumes", "disks", "État des volumes", "risk",
-                                    "Volume(s) en anomalie : " + ", ".join(issues) + ".",
+                                    accord(len(issues), "Volume en anomalie : ", "Volumes en anomalie : ") + ", ".join(issues) + ".",
                                     advice="Ouvrir le Gestionnaire de stockage pour voir le détail.",
                                     help=vol_help, where=where))
         elif full:
             findings.append(Finding("volumes", "disks", "État des volumes", "warn",
-                                    "Volume(s) presque plein(s) : " + ", ".join(full) + ".",
+                                    accord(len(full), "Volume presque plein : ", "Volumes presque pleins : ") + ", ".join(full) + ".",
                                     advice="Libérer de la place ou ajouter un disque.",
                                     help=vol_help, where=where))
         else:
             findings.append(Finding("volumes", "disks", "État des volumes", "ok",
-                                    f"{seen} volume(s) en bon état.", help=vol_help, where=where))
+                                    f"{nb(seen, 'volume')} en bon état.", help=vol_help, where=where))
     return findings
 
 
@@ -898,8 +901,7 @@ def format_report(snapshot: dict, findings: list[Finding] | None = None) -> str:
     counts = count_by_status(findings)
     lines = [
         f"=== Bilan de sécurité : {info.get('hostname', 'NAS')} ===",
-        f"{counts['risk']} risqué(s) · {counts['warn']} à améliorer · {counts['ok']} conforme(s)"
-        f" · {counts['info']} information(s) · {counts['unknown']} non vérifié(s)",
+        resume_bilan(counts, complet=True),
     ]
     for label, items in by_category(findings):
         lines.append("")

@@ -128,3 +128,18 @@ def test_gui_shows_unencrypted_note(root):
     app._pending = ("nas", "bob")
     app._on_loaded(SNAPSHOT, None, "Connexion en HTTP (port 5000)")
     assert app.connection_note.startswith("Connexion en HTTP")
+
+
+def test_help_window_and_wording(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    win = app.show_help()
+    root.update_idletasks()
+    assert win.winfo_exists()
+    win.destroy()
+    app.load_snapshot(SNAPSHOT)
+    root.update_idletasks()
+    assert "(s)" not in app.lbl_changed.cget("text")
+    app._on_view("Bilan de sécurité")
+    root.update_idletasks()
