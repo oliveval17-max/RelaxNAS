@@ -47,7 +47,7 @@ si nécessaire, sur le DS416play.
 
 ## Reste de v0.2 : assistant de connexion
 
-Codé et testé automatiquement ; essai sur NAS réel à faire.
+Validé sur le DS415+ (DSM 7.1.1) le 19/12/2026 depuis Linux Mint : port trouvé seul, arrêt sur certificat avant le mot de passe, arrêt après deux mots de passe refusés, interface graphique en « auto ».
 
 
 - [x] Détection du port (5001 / 5000 / personnalisé)
