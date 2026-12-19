@@ -8,6 +8,7 @@ l'erreur est consignée et l'inventaire continue.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any, NamedTuple
 
 from . import __version__
@@ -523,6 +524,7 @@ class Inventory:
         snapshot["meta"] = {
             "tool": "RelaxNAS",
             "version": __version__,
+            "collected_at": datetime.now(timezone.utc).isoformat(),
             "host": self.client.host,
             "url": self.client.base_url,
             "read_only_methods": sorted(READ_METHODS),

@@ -21,7 +21,7 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 **À savoir sur le DS415+** : le 19/12, l'assistant « Configurer le routeur » a été ouvert pour vérifier un chemin. Il a mémorisé la Freebox (aucune règle créée, aucun port ouvert). Le bilan affiche donc « Une box est configurée dans DSM ». C'est sans danger, à effacer si on veut repartir d'un NAS vierge.
 
 **Prochaines étapes, dans l'ordre**
-1. Rapport imprimable (PDF) : dernière tâche de la partie lecture.
+1. Rapport imprimable (PDF) : développé, à essayer sur le DS411 et le DS415+.
 2. v0.3 : écrire les droits des dossiers, en commençant par capturer les vraies requêtes DSM (DS415+, puis DS411).
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
@@ -116,7 +116,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] État des disques : santé SMART, état des volumes et du RAID, espace libre
 - [x] Réseau et identité (lecture) : nom du NAS, IP fixe ou DHCP, groupe de travail Windows, heure et NTP
 - [x] Onglet « Sécurité » dans l'interface graphique
-- [ ] Rapport imprimable (PDF) de la configuration et du bilan, par NAS
+- [x] Rapport imprimable (PDF) de la configuration et du bilan, par NAS (reste à essayer sur le DS411 et le DS415+)
 
 ## v0.3 : écrire en sécurité (droits des dossiers)
 

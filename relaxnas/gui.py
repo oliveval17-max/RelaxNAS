@@ -13,7 +13,7 @@ from __future__ import annotations
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 from typing import Any
 
 import customtkinter as ctk
@@ -24,7 +24,7 @@ from .dsm_client import DsmError
 from .export import save_snapshot
 from .inventory import Inventory
 from .planner import build_plan, count_changes
-from .textes import accord, nb, resume_bilan, resume_changements
+from .textes import MISSING_PDF, accord, nb, resume_bilan, resume_changements
 
 # Palette (choix utilisateur, déc. 2026)
 BG = "#150a20"            # fond de fenêtre
@@ -636,8 +636,9 @@ class RelaxNasApp:
          "Coche ou décoche des cases, puis « Voir les changements prévus » : c'est une simulation, "
          "rien n'est appliqué au NAS."),
         ("Garder une copie",
+         "« Enregistrer le rapport » (onglet du bilan) crée un PDF à lire ou à imprimer. "
          "« Enregistrer une copie » garde sur l'ordinateur ce qui a été lu, avec le bilan. "
-         "Elle contient les noms des comptes : garde-la pour toi."),
+         "Ces fichiers contiennent les noms des comptes : garde-les pour toi."),
     )
     HELP_TIPS = (
         "Le mot de passe n'est jamais enregistré.",
@@ -721,9 +722,12 @@ class RelaxNasApp:
         foot = self.foot
         color = DANGER if counts["risk"] else WARN if counts["warn"] else OK_GREEN
         self._label(foot, resume_bilan(counts), color=color).pack(side="left", padx=20)
+        tip(self._primary(foot, "Enregistrer le rapport", self._save_report, width=190),
+            "Enregistre un document PDF à lire ou à imprimer : ce qu'il y a à faire, le bilan "
+            "expliqué point par point, et la configuration du NAS.").pack(side="right", padx=(8, 18))
         tip(self._secondary(foot, "Enregistrer une copie", self._save_json, width=180),
             "Enregistre sur l'ordinateur une copie de la lecture du NAS et de ce bilan "
-            "(fichier .json). Elle contient les noms des comptes : garde-la pour toi.").pack(side="right", padx=18)
+            "(fichier .json). Elle contient les noms des comptes : garde-la pour toi.").pack(side="right")
 
     def _finding_row(self, parent: tk.Misc, finding) -> None:
         color = STATUS_COLORS.get(finding.status, FG_MUTED)
@@ -925,6 +929,27 @@ class RelaxNasApp:
         path = save_snapshot(self.snapshot, Path("."))
         messagebox.showinfo("Copie enregistrée",
                             f"La copie de la configuration est enregistrée ici :\n{path.resolve()}")
+
+    def _save_report(self) -> None:
+        try:
+            from .report import report_filename, save_report
+        except ImportError:
+            messagebox.showerror("Rapport non enregistré", MISSING_PDF)
+            return
+        chosen = filedialog.asksaveasfilename(
+            parent=self.root, title="Enregistrer le rapport", defaultextension=".pdf",
+            filetypes=[("Document PDF", "*.pdf")], initialfile=report_filename(self.snapshot))
+        if not chosen:
+            return
+        try:
+            path = save_report(self.snapshot, Path(chosen), self.findings)
+        except OSError:
+            messagebox.showerror(
+                "Rapport non enregistré",
+                "Impossible d'écrire ce fichier. S'il est déjà ouvert, ferme-le, "
+                "ou choisis un autre dossier.")
+            return
+        messagebox.showinfo("Rapport enregistré", f"Le rapport est enregistré ici :\n{path.resolve()}")
 
 
 def run_gui(

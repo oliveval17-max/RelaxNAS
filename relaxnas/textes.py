@@ -18,6 +18,9 @@ MOTS = {
     "essai": ("essai", "essais"),
 }
 
+MISSING_PDF = ("Il manque un composant pour créer le PDF. Dans le dossier de RelaxNAS, lance : "
+               "python -m pip install -r requirements.txt")
+
 
 def nb(n: int, mot: str, pluriel: str | None = None) -> str:
     """nb(1, "disque") → « 1 disque » ; nb(3, "disque") → « 3 disques »."""
