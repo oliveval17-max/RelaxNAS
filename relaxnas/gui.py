@@ -1132,7 +1132,7 @@ class RelaxNasApp:
         if before is not None:
             box.insert("end", f"\n\nCopie de l'état avant : {before.resolve()}")
         if journal is not None:
-            box.insert("end", f"\nJournal : {journal.resolve()}")
+            box.insert("end", f"\n{'' if before is not None else chr(10)}Journal : {journal.resolve()}")
         box.configure(state="disabled")
         buttons = ctk.CTkFrame(res, fg_color="transparent")
         buttons.pack(fill="x", padx=20, pady=(8, 16))
