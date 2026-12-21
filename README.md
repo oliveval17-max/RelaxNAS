@@ -106,6 +106,17 @@ Le rapport contient les noms des comptes et des dossiers : à garder pour soi.
 Après une mise à jour de RelaxNAS, relancer `pip install -r requirements.txt` : le rapport utilise
 un nouveau composant (`fpdf2`). Police : DejaVu Sans, licence libre dans `relaxnas/assets/`.
 
+### Essai d'écriture (v0.3, pour les tests)
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --essai-ecriture
+```
+
+Change 4 fois le droit du compte `relaxtest` sur le dossier `RelaxTest`, relit le NAS
+après chaque changement, puis remet le droit de départ. **Rien d'autre ne peut être
+modifié** : le code refuse toute autre écriture. Le dossier et le compte doivent être créés
+dans DSM avant l'essai. Il faut taper `OUI` pour lancer l'essai.
+
 ## L'instantané JSON
 
 Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec volume et corbeille), droits utilisateurs et groupes pour chaque dossier (`share_rights`, `share_group_rights`), ACL, services de fichiers, SSH/telnet, auto-block.

@@ -67,6 +67,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Enregistre aussi un rapport PDF à lire ou à imprimer (fonctionne avec --depuis)",
     )
     parser.add_argument(
+        "--essai-ecriture",
+        action="store_true",
+        help=("Essai d'écriture v0.3 : change puis remet le droit du compte « relaxtest » "
+              "sur le dossier « RelaxTest », et rien d'autre"),
+    )
+    parser.add_argument(
         "--depuis",
         type=Path,
         default=None,
@@ -136,6 +142,12 @@ def run(args: argparse.Namespace) -> int:
                 print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
             return 2
 
+    if args.essai_ecriture:
+        try:
+            return run_write_test(client, args.output)
+        finally:
+            client.logout()
+
     print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
     try:
         snapshot = inventory.collect()
@@ -154,6 +166,37 @@ def run(args: argparse.Namespace) -> int:
         print(f"\nBilan de sécurité : {resume_bilan(counts)}. Détail : ajoute --bilan")
     print(f"\nCopie de la configuration enregistrée : {path.resolve()}")
     return write_report(snapshot, args.output, findings) if args.rapport else 0
+
+
+def run_write_test(client: DsmClient, output: Path) -> int:
+    from datetime import datetime
+
+    from .dsm_client import TEST_ACCOUNT, TEST_SHARE
+    from .essai import run_test
+
+    print(f"\nEssai d'écriture : RelaxNAS va changer 4 fois le droit du compte « {TEST_ACCOUNT} » "
+          f"sur le dossier « {TEST_SHARE} », relire le NAS après chaque changement, puis remettre "
+          "le droit de départ. Rien d'autre n'est modifié.")
+    if input("Pour lancer l'essai, tape OUI : ").strip().upper() != "OUI":
+        print("Essai annulé : rien n'a été modifié.")
+        return 0
+    try:
+        result = run_test(client)
+    except DsmError as exc:
+        print(f"[ERREUR] {exc}", file=sys.stderr)
+        return 2
+    if result.stopped:
+        print(f"[ARRÊT] {result.stopped}")
+    if result.restored is not None:
+        print("Droit de départ remis et vérifié." if result.restored
+              else "[ATTENTION] Le droit de départ n'a pas pu être remis : vérifie-le dans DSM.")
+    ok = bool(result.steps) and all(step.ok for step in result.steps)
+    print("\nRÉSULTAT : l'essai est réussi." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"relaxnas_essai_ecriture_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Compte rendu enregistré : {path.resolve()}")
+    return 0 if ok and result.restored else 1
 
 
 def write_report(snapshot: dict, output: Path, findings: list | None = None) -> int:
