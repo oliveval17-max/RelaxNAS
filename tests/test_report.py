@@ -30,7 +30,7 @@ def nas():
     snap = copy.deepcopy(BASE)
     snap["shares"] = {"shares": [{"name": "Photos", "vol_path": "/volume1", "enable_recycle_bin": True},
                                  {"name": "Musique"}]}
-    snap["share_rights"] = {"Photos": {"alice": "rw", "bob": "r", "admin": ""}}
+    snap["share_rights"] = {"Photos": {"alice": "rw", "bob": "r", "admin": "", "eve": "deny", "zoe": "custom"}}
     snap["share_group_rights"] = {"Photos": {"users": "r"}}
     snap["groups"] = {"groups": [{"name": "users"}]}
     return snap
@@ -46,6 +46,8 @@ def test_report_contents(texts):
     assert "admin (désactivé)" in everything
     assert "Lecture et écriture, utilisateurs : alice" in everything
     assert "Lecture seule, groupes : users" in everything
+    assert "Pas d'accès, utilisateurs : eve" in everything
+    assert "Personnalisé, utilisateurs : zoe" in everything
     assert "Droits des utilisateurs : non lus" in everything  # « Musique » : jamais « aucun droit »
 
 

@@ -261,7 +261,8 @@ def _configuration(pdf: _Report, snapshot: dict) -> None:
             if rights is None:
                 lines.append(f"Droits des {label} : non lus")
                 continue
-            for right, verb in (("rw", "Lecture et écriture"), ("r", "Lecture seule")):
+            for right, verb in (("rw", "Lecture et écriture"), ("r", "Lecture seule"),
+                                ("deny", "Pas d'accès"), ("custom", "Personnalisé")):
                 who = [str(n) for n, value in rights.items() if value == right]
                 if who:
                     lines.append(f"{verb}, {label} : {', '.join(who)}")
