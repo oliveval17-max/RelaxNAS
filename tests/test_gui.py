@@ -256,3 +256,39 @@ def test_gui_locks_refusal_and_custom_rights(root):
     assert app.share_notes["Photos"].cget("text") == "pas d'accès"
     assert "refus" in app.share_notes["Photos"]._relax_tooltip.text
     assert app.plan_actions() == []
+
+
+def test_gui_write_mode_applies_only_on_test_share(root, monkeypatch, tmp_path):
+    from relaxnas import gui
+    from tests.test_apply import Nas
+
+    monkeypatch.chdir(tmp_path)
+    snapshot = dict(SNAPSHOT, shares={"shares": [{"name": "Photos"}, {"name": "RelaxTest"}]},
+                    share_rights={"Photos": {"pierre": "r"}, "RelaxTest": {"pierre": ""}})
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(snapshot)
+    app.endpoint = {"host": "nas", "port": 5001, "scheme": "https", "verify": False, "account": "bob"}
+    assert app.var_write.get() is False and "lecture seule" in root.title()
+
+    app.desired["users"]["Photos"]["pierre"] = "rw"
+    app.desired["users"]["RelaxTest"]["pierre"] = "rw"
+    app.var_write.set(True)
+    app._on_write_mode()
+    assert "mode écriture" in root.title()
+    win = gui.ctk.CTkToplevel(root)
+    text = gui.ctk.CTkTextbox(win)
+    allowed = app._write_section(win, text)
+    assert [c.share for c in allowed] == ["RelaxTest"]
+    assert "hors du dossier d'essai" in text.get("1.0", "end")
+
+    nas = Nas({("RelaxTest", "local_user", "pierre"): ""})
+    nas.api_info = lambda names: {}
+    nas.login = lambda account, password: None
+    monkeypatch.setattr(gui, "DsmClient", lambda *a, **kw: nas)
+    app._run_apply(allowed, "application", "secret", win)
+    root.update()
+    assert allowed[0].status == "appliqué"
+    assert nas.rights[("RelaxTest", "local_user", "pierre")] == "rw"
+    assert app.current["users"]["RelaxTest"]["pierre"] == "rw"
+    assert app.current["users"]["Photos"]["pierre"] == "r"  # jamais touché
+    assert list(tmp_path.glob("relaxnas_journal_*.json")) and list(tmp_path.glob("relaxnas_snapshot_*.json"))

@@ -39,7 +39,8 @@ dont la **première** requête change le droit :
   `set` seul suffit (essai sur RelaxTest uniquement, puis relecture).
 - **Personnalisé** (`is_custom`) ouvre l'éditeur de droits fins (ACL : traverser, lister,
   attributs…). RelaxNAS ne l'écrit jamais : il l'affiche « personnalisé » et laisse DSM s'en charger.
-- **Non relevé** : retirer un droit (aucune case cochée). À relever avant de proposer « aucun ».
+- **Retirer un droit** (aucune case cochée) : non relevé dans l'interface, mais vérifié par
+  l'essai d'écriture sur DSM 7 : les trois valeurs à `false` donnent bien « aucun » à la relecture.
 
 ### Lecture (faite par l'interface pour réafficher la fenêtre)
 
@@ -67,4 +68,17 @@ qui a marché (lot ou requête directe) et ce que le NAS a relu.
 
 ## Droits d'un dossier partagé — DSM 7
 
-À vérifier sur le DS415+ (DSM 7.1.1) avec `--essai-ecriture`.
+**Vérifié le 21/12/2026** sur le DS415+ (DSM 7.1.1-42962 Update 10, Linux Mint) avec
+`--essai-ecriture` : la requête relevée sur DSM 6 fonctionne telle quelle.
+
+| Droit envoyé | Forme | Relu sur le NAS |
+|---|---|---|
+| lecture/écriture | lot (compound) | lecture/écriture |
+| lecture seule | lot (compound) | lecture seule |
+| pas d'accès | lot (compound) | pas d'accès |
+| aucun (3 valeurs à false) | lot (compound) | aucun |
+
+- Le lot ne contient **que** `SYNO.Core.Share.Permission` `set` : la seconde requête chiffrée
+  de l'interface (`SYNO.Core.Share` `set`) n'est **pas nécessaire**.
+- Droit de départ remis et vérifié.
+- Reste à lancer le même essai sur le DS411 (DSM 6.2.4).

@@ -21,6 +21,7 @@ class FakeNas(DsmClient):
 
     def __init__(self, right="", *, compound_set_fails=False, ignore_writes=False, has_setup=True):
         super().__init__("nas", scheme="https", verify=False)
+        self.groups = {}
         self.right, self.sent = right, []
         self.compound_set_fails, self.ignore_writes, self.has_setup = (
             compound_set_fails, ignore_writes, has_setup)
@@ -74,15 +75,16 @@ def entry(**flags):
 
 @pytest.mark.parametrize("params", [
     {"name": "VD3E", "user_group_type": "local_user", "permissions": entry()},
-    {"name": "RelaxTest", "user_group_type": "local_group", "permissions": entry()},
-    {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(name="admin")},
+    {"name": "RelaxTest", "user_group_type": "domain_user", "permissions": entry()},
+    {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(name="")},
     {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(is_custom=True)},
+    {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(is_readonly=True)},
     {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry() + entry()},
     {"name": "RelaxTest", "user_group_type": "local_user", "permissions": "pas du json"},
 ])
 def test_guard_refuses_every_other_write(params):
     with pytest.raises(ReadOnlyViolation):
-        check_read_only("SYNO.Core.Share.Permission", "set", params)
+        check_read_only("SYNO.Core.Share.Permission", "set", params, allow_write=True)
 
 
 def test_guard_refuses_other_write_apis():
@@ -90,15 +92,27 @@ def test_guard_refuses_other_write_apis():
     for api, method in (("SYNO.Core.Share", "set"), ("SYNO.Core.User", "set"),
                         ("SYNO.Core.Share.Permission", "delete")):
         with pytest.raises(ReadOnlyViolation):
-            check_read_only(api, method, params)
+            check_read_only(api, method, params, allow_write=True)
 
 
-def test_guard_allows_only_the_test_permission():
-    check_read_only("SYNO.Core.Share.Permission", "set",
-                    {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry()})
-    check_read_only("SYNO.Core.Share.Permission", "set",
-                    {"name": "RelaxTest", "user_group_type": "local_user",
-                     "permissions": json.dumps(entry(is_writable=False, is_deny=True))})
+def test_guard_allows_simple_rights_on_test_share_only_in_write_mode():
+    for params in (
+        {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry()},
+        {"name": "RelaxTest", "user_group_type": "local_group", "permissions": entry(name="users")},
+        {"name": "RelaxTest", "user_group_type": "local_user",
+         "permissions": json.dumps(entry(is_writable=False, is_deny=True))},
+    ):
+        check_read_only("SYNO.Core.Share.Permission", "set", params, allow_write=True)
+        with pytest.raises(ReadOnlyViolation):  # mode lecture seule par défaut
+            check_read_only("SYNO.Core.Share.Permission", "set", params)
+
+
+def test_default_client_never_writes():
+    nas = FakeNas()
+    nas.write_enabled = False
+    with pytest.raises(ReadOnlyViolation):
+        nas.set_share_right("RelaxTest", "local_user", "relaxtest", "rw", 1)
+    assert nas.sent == []
 
 
 def test_full_run_restores_starting_right():

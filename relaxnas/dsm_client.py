@@ -2,8 +2,9 @@
 
 La lecture seule est imposée ici, pas seulement promise : toute méthode
 hors de READ_METHODS est refusée avant le moindre envoi au NAS.
-Exceptions : login/logout sur SYNO.API.Auth, et l'unique écriture de l'essai
-(write_test_permission), limitée au dossier et au compte de test.
+Exceptions : login/logout sur SYNO.API.Auth et, seulement si le client est en mode
+écriture (write_enabled), le droit d'un compte ou d'un groupe sur un dossier autorisé
+(WRITABLE_SHARES : pour l'instant le seul dossier d'essai).
 """
 
 from __future__ import annotations
@@ -29,9 +30,11 @@ INFO_PATHS = ("query.cgi", "entry.cgi")
 AUTH_PATHS = ("entry.cgi", "auth.cgi")
 API_NOT_FOUND = 102
 
-# Essai d'écriture (v0.3) : seule écriture possible, et seulement sur ce dossier et ce compte.
+# v0.3 : seule écriture possible = le droit d'un compte ou d'un groupe sur ces dossiers.
 TEST_SHARE = "RelaxTest"
 TEST_ACCOUNT = "relaxtest"
+WRITABLE_SHARES = frozenset({TEST_SHARE})
+WRITE_TARGETS = ("local_user", "local_group")
 PERMISSION_API = "SYNO.Core.Share.Permission"
 WRITE_FLAGS = {
     "rw": {"is_readonly": False, "is_writable": True, "is_deny": False, "is_custom": False},
@@ -63,10 +66,11 @@ class ReadOnlyViolation(DsmError):
     """Méthode refusée par le garde-fou lecture seule (rien n'a été envoyé)."""
 
 
-def check_read_only(api: str, method: str, params: dict[str, Any] | None = None) -> None:
+def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
+                    allow_write: bool = False) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
         return
-    if _is_test_write(api, method, params or {}):
+    if allow_write and is_allowed_write(api, method, params or {}):
         return
     if method not in READ_METHODS:
         raise ReadOnlyViolation(
@@ -74,11 +78,11 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None)
         )
 
 
-def _is_test_write(api: str, method: str, params: dict[str, Any]) -> bool:
-    """Vrai seulement pour le droit du compte de test sur le dossier de test."""
+def is_allowed_write(api: str, method: str, params: dict[str, Any]) -> bool:
+    """Vrai seulement pour UN droit simple, d'un compte ou d'un groupe, sur un dossier autorisé."""
     if (api, method) != (PERMISSION_API, "set"):
         return False
-    if params.get("name") != TEST_SHARE or params.get("user_group_type") != "local_user":
+    if params.get("name") not in WRITABLE_SHARES or params.get("user_group_type") not in WRITE_TARGETS:
         return False
     entries = params.get("permissions")
     if isinstance(entries, str):
@@ -87,7 +91,7 @@ def _is_test_write(api: str, method: str, params: dict[str, Any]) -> bool:
         except ValueError:
             return False
     return (isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)
-            and entries[0].get("name") == TEST_ACCOUNT
+            and isinstance(entries[0].get("name"), str) and entries[0]["name"].strip() != ""
             and {k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
 
 
@@ -99,12 +103,15 @@ class DsmClient:
         scheme: str = "https",
         verify: bool = True,
         timeout: int = DEFAULT_TIMEOUT,
+        write_enabled: bool = False,
     ):
         self.host = host
         self.scheme = scheme
         self.port = port if port is not None else (5001 if scheme == "https" else 5000)
         self.verify = verify
         self.timeout = timeout
+        # Mode écriture : désactivé par défaut, à activer explicitement.
+        self.write_enabled = write_enabled
         self.sid: str | None = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
@@ -195,7 +202,7 @@ class DsmClient:
     ) -> Any:
         if http_method not in TRANSPORTS:
             raise ValueError(f"Transport inconnu : {http_method}")
-        check_read_only(api, method, params)
+        check_read_only(api, method, params, allow_write=self.write_enabled)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)
@@ -290,17 +297,23 @@ class DsmClient:
     def has_api(self, api: str) -> bool:
         return api in self._api_cache
 
-    def write_test_permission(self, right: str, version: int, transport: str) -> None:
-        """Seule écriture de RelaxNAS pour l'instant : le droit de « relaxtest » sur « RelaxTest ».
+    def set_share_right(self, share: str, target: str, name: str, right: str, version: int,
+                        transport: str = "compound") -> None:
+        """Donne `right` ("rw", "r", "deny" ou "") à un compte ou un groupe sur un dossier.
 
-        Forme relevée dans l'interface DSM 6.2.4 (docs/requetes-dsm.md).
+        Forme relevée dans l'interface DSM 6.2.4, vérifiée sur DSM 7.1.1 (docs/requetes-dsm.md).
+        Refusée avant envoi si le mode écriture n'est pas actif ou si le dossier n'est pas autorisé.
         """
-        entry = {"name": TEST_ACCOUNT, **WRITE_FLAGS[right]}
+        entry = {"name": name, **WRITE_FLAGS[right]}
         # Dans un lot (compound), la liste reste une liste, comme dans l'interface DSM ;
         # en requête directe, elle est envoyée en texte JSON.
         entries = [entry] if transport == "compound" else json.dumps([entry])
-        params = {"name": TEST_SHARE, "user_group_type": "local_user", "permissions": entries}
+        params = {"name": share, "user_group_type": target, "permissions": entries}
         self._call(PERMISSION_API, "set", version=version, params=params, http_method=transport)
+
+    def write_test_permission(self, right: str, version: int, transport: str) -> None:
+        """Essai : droit de « relaxtest » sur « RelaxTest »."""
+        self.set_share_right(TEST_SHARE, "local_user", TEST_ACCOUNT, right, version, transport)
 
     def login(self, account: str, password: str, otp_code: str | None = None) -> None:
         params = {

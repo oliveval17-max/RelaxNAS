@@ -1,0 +1,144 @@
+"""Application des droits cochés (v0.3), en sécurité.
+
+Déroulé imposé : liste des changements → confirmation (dans l'interface) → copie de
+l'état avant → application un par un → relecture après chacun → arrêt au premier
+écart → journal. Le retour arrière remet les droits d'avant, de la même façon.
+
+Seuls les dossiers de WRITABLE_SHARES peuvent être modifiés (pour l'instant le dossier
+d'essai) ; un droit « personnalisé » n'est jamais touché.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+from .dsm_client import PERMISSION_API, WRITABLE_SHARES, DsmClient, DsmError
+from .inventory import SESSION_ERRORS, Inventory
+from .planner import RIGHT_LABELS
+
+KIND_TARGETS = {"users": "local_user", "groups": "local_group"}
+SECTIONS = {"users": "share_rights", "groups": "share_group_rights"}
+SIMPLE_RIGHTS = ("rw", "r", "")
+
+
+@dataclass
+class Change:
+    share: str
+    kind: str  # "users" ou "groups"
+    name: str
+    before: str
+    after: str
+    status: str = "prévu"  # prévu, appliqué, différent, échec, non tenté
+    read_back: str | None = None
+    error: str = ""
+
+    def label(self) -> str:
+        who = self.name if self.kind == "users" else f"groupe {self.name}"
+        return (f"{self.share} : {who} — {RIGHT_LABELS.get(self.before, self.before)} "
+                f"→ {RIGHT_LABELS.get(self.after, self.after)}")
+
+    def reverse(self) -> "Change":
+        return Change(self.share, self.kind, self.name, self.after, self.before)
+
+
+def changes_from(current: dict[str, dict[str, dict[str, str]]],
+                 desired: dict[str, dict[str, dict[str, str]]]) -> list[Change]:
+    """Différences entre l'état lu et l'état coché, groupes compris."""
+    changes = []
+    for kind in ("users", "groups"):
+        cur, des = current.get(kind, {}), desired.get(kind, {})
+        for share in sorted(set(cur) | set(des)):
+            for name in sorted(set(cur.get(share, {})) | set(des.get(share, {}))):
+                before, after = cur.get(share, {}).get(name, ""), des.get(share, {}).get(name, "")
+                if before != after:
+                    changes.append(Change(share, kind, name, before, after))
+    return changes
+
+
+def refusal(change: Change) -> str:
+    """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
+    if change.share not in WRITABLE_SHARES:
+        return "hors du dossier d'essai"
+    if "custom" in (change.before, change.after):
+        return "droit personnalisé : à changer dans DSM"
+    if change.after not in SIMPLE_RIGHTS:
+        return "droit non pris en charge"
+    return ""
+
+
+def read_rights(client: DsmClient, share: str) -> dict[str, dict[str, str]]:
+    """Droits relus sur le NAS pour un dossier : {"users": {...}, "groups": {...}}."""
+    inventory = Inventory(client)
+    inventory.sections["shares"] = {"shares": [{"name": share}]}
+    inventory.collect_share_permissions()
+    result = {}
+    for kind, section in SECTIONS.items():
+        rights = (inventory.sections.get(section) or {}).get(share)
+        if rights is None:
+            problems = inventory.errors + inventory.warnings
+            detail = problems[-1]["error"] if problems else "raison inconnue"
+            raise DsmError(f"Droits de « {share} » illisibles : {detail}")
+        result[kind] = rights
+    return result
+
+
+def apply_changes(client: DsmClient, changes: list[Change],
+                  say: Callable[[str], None] = lambda _: None) -> list[Change]:
+    """Applique un par un, relit après chacun, s'arrête au premier écart. Renvoie la liste."""
+    version = client.best_version(PERMISSION_API, 1)
+    for index, change in enumerate(changes):
+        reason = refusal(change)
+        if reason or version is None:
+            change.status, change.error = "échec", reason or f"API {PERMISSION_API} absente"
+        else:
+            try:
+                client.set_share_right(change.share, KIND_TARGETS[change.kind], change.name,
+                                       change.after, version)
+                change.read_back = read_rights(client, change.share)[change.kind].get(change.name, "")
+                change.status = "appliqué" if change.read_back == change.after else "différent"
+            except DsmError as exc:
+                change.status, change.error = "échec", str(exc)
+                if exc.code in SESSION_ERRORS or exc.kind is not None:
+                    change.error += " (connexion perdue)"
+        say(line(change))
+        if change.status != "appliqué":
+            for rest in changes[index + 1:]:
+                rest.status = "non tenté"
+            break
+    return changes
+
+
+def line(change: Change) -> str:
+    mark = {"appliqué": "✓", "différent": "≠", "échec": "✗", "non tenté": "·"}.get(change.status, " ")
+    text = f"{mark} {change.label()}"
+    if change.status == "différent":
+        text += f" (le NAS relit « {RIGHT_LABELS.get(change.read_back or '', change.read_back)} »)"
+    elif change.status == "échec":
+        text += f" : {change.error}"
+    elif change.status == "non tenté":
+        text += " : non tenté (arrêt après l'écart précédent)"
+    return text
+
+
+def rollback_of(changes: list[Change]) -> list[Change]:
+    """Changements inverses, dans l'ordre inverse, pour ce qui a été envoyé."""
+    sent = [c for c in changes if c.status in ("appliqué", "différent")]
+    return [c.reverse() for c in reversed(sent)]
+
+
+def save_journal(changes: list[Change], nas: str, action: str, output: Path) -> Path:
+    output.mkdir(parents=True, exist_ok=True)
+    now = datetime.now()
+    path = output / f"relaxnas_journal_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    data: dict[str, Any] = {
+        "nas": nas,
+        "action": action,
+        "date": now.astimezone().isoformat(timespec="seconds"),
+        "changes": [asdict(c) for c in changes],
+    }
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path

@@ -19,7 +19,7 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 
 **Prochaines étapes, dans l'ordre**
 1. Rapport imprimable (PDF) : développé, à essayer sur le DS411 et le DS415+.
-2. v0.3 : écrire les droits des dossiers. Requêtes DSM 6 relevées le 21/12/2026 (DS411) ; reste DSM 7 (DS415+). Dossier `RelaxTest` et compte `relaxtest` créés sur le DS411 pour les essais.
+2. v0.3 : écrire les droits des dossiers. Requêtes relevées sur DSM 6 (DS411) et premier essai d'écriture réussi sur DSM 7 (DS415+), le 21/12/2026. Reste : le même essai sur le DS411, puis le bouton « Appliquer ». Dossier `RelaxTest` et compte `relaxtest` créés sur les deux NAS.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
 - Ne jamais deviner un champ DSM : lire ce que le NAS renvoie vraiment, puis vérifier dans l'interface DSM. Exemples piégeux : `smb_min_protocol` 1 = SMB2 ; `enable_ntp` vaut « ntp » ; l'IPv6 n'est pas dans la liste des interfaces sur DSM 7.
@@ -121,18 +121,22 @@ Aucune écriture, seulement de la lecture et des recommandations.
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
 - [x] Capturer les vraies requêtes de DSM lors d'un changement de droit : **DSM 6 relevé** sur le DS411 le 21/12/2026 (voir `docs/requetes-dsm.md`)
-- [ ] Même relevé sur DSM 7 (DS415+) : essai `--essai-ecriture` (compte `relaxtest`, dossier `RelaxTest`)
-- [ ] Relever la requête qui retire un droit (aucune case cochée)
-- [ ] Vérifier qu'un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré que l'interface ajoute (sur RelaxTest uniquement)
+- [x] DSM 7 (DS415+, 7.1.1) : essai `--essai-ecriture` réussi le 21/12/2026, 4 droits sur 4 relus, droit de départ remis
+- [ ] Même essai sur DSM 6 (DS411, 6.2.4)
+- [x] Retirer un droit : trois valeurs à false, vérifié par l'essai sur DSM 7
+- [x] Un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré de l'interface (vérifié sur DSM 7)
 - [x] Lecture : « Pas d'accès » (refus) et « Personnalisé » distingués de l'absence de droit ; cases verrouillées dans l'interface
 - Décision : « Personnalisé » (droits fins) n'est jamais modifié par RelaxNAS, seulement affiché
-- [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
-- [ ] Liste blanche d'actions d'écriture précises (pas de méthode générique)
-- [ ] Sauvegarde de la configuration DSM (fichier .dss) avant chaque application, si l'API le permet ; sinon rappel de la faire depuis DSM (Panneau de configuration → Mise à jour et restauration → Sauvegarde de configuration)
-- [ ] Déroulé imposé : instantané avant → plan → confirmation → application une à une (arrêt à la première erreur) → relecture de vérification
-- [ ] Journal de chaque application
-- [ ] Retour arrière à partir de l'instantané
-- [ ] Bouton « Appliquer » dans l'interface graphique
+- [x] Mode écriture explicite (interrupteur dans l'interface) ; la lecture seule reste le mode par défaut
+- [x] Liste blanche : seul le droit simple d'un compte ou d'un groupe sur un dossier autorisé (pour l'instant `RelaxTest`), refusé avant envoi sinon
+- [x] Rappel de la sauvegarde de configuration DSM avant d'appliquer, case à cocher obligatoire
+- [ ] Sauvegarde .dss automatique : requêtes à relever (plus tard, si souhaité)
+- [x] Déroulé imposé : instantané avant → plan → confirmation (mot de passe redemandé) → application une à une (arrêt au premier écart) → relecture après chaque changement
+- [x] Journal de chaque application (`relaxnas_journal_*.json`)
+- [x] Retour arrière : bouton « Revenir en arrière », mêmes sécurités
+- [x] Bouton « Appliquer » dans l'interface graphique (limité à `RelaxTest`)
+- [ ] Essai de l'interface d'application sur le DS415+ puis le DS411
+- [ ] Ouvrir l'écriture aux autres dossiers, après validation
 - [ ] Validation sur DS411 et DS415+
 
 ## v0.4 : comptes, groupes et dossiers

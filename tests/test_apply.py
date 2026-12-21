@@ -1,0 +1,107 @@
+"""Application des droits cochés : déroulé, arrêt, retour arrière (NAS simulé)."""
+
+import json
+
+import pytest
+
+from relaxnas.apply import (Change, apply_changes, changes_from, refusal, rollback_of,
+                            save_journal)
+from relaxnas.dsm_client import DsmClient, ReadOnlyViolation
+from tests.test_essai import Response
+
+
+class Nas(DsmClient):
+    def __init__(self, rights, ignore=(), fail=()):
+        super().__init__("nas", verify=False, write_enabled=True)
+        self.rights = dict(rights)  # {(dossier, cible, nom): droit}
+        self.ignore, self.fail, self.sent = set(ignore), set(fail), []
+        self._api_cache = {"SYNO.Core.Share.Permission": {"maxVersion": 1, "minVersion": 1}}
+
+    def _send(self, api, method, version, params, transport, path=None):
+        share, target = params["name"], params["user_group_type"]
+        if method == "set":
+            entry = params["permissions"][0]
+            key = (share, target, entry["name"])
+            self.sent.append(key)
+            if key in self.fail:
+                return Response({"success": False, "error": {"code": 105}})
+            if key not in self.ignore:
+                self.rights[key] = ("rw" if entry["is_writable"] else "r" if entry["is_readonly"]
+                                    else "deny" if entry["is_deny"] else "")
+            data = None
+        else:
+            items = [{"name": n, "is_writable": r == "rw", "is_readonly": r == "r",
+                      "is_deny": r == "deny", "is_custom": r == "custom"}
+                     for (s, t, n), r in self.rights.items() if (s, t) == (share, target)]
+            data = {"items": items, "total": len(items)}
+        return Response({"success": True, "data": {"result": [
+            {"api": api, "method": method, "success": True, "data": data}]}})
+
+
+def test_changes_from_matrices_include_groups():
+    current = {"users": {"RelaxTest": {"relaxtest": ""}}, "groups": {"RelaxTest": {"users": "r"}}}
+    desired = {"users": {"RelaxTest": {"relaxtest": "rw"}}, "groups": {"RelaxTest": {"users": ""}}}
+    changes = changes_from(current, desired)
+    assert [(c.kind, c.name, c.before, c.after) for c in changes] == [
+        ("users", "relaxtest", "", "rw"), ("groups", "users", "r", "")]
+    assert changes[1].label() == "RelaxTest : groupe users — lecture seule → aucun"
+
+
+def test_refusals():
+    assert refusal(Change("VD3E", "users", "a", "", "rw")) == "hors du dossier d'essai"
+    assert "personnalisé" in refusal(Change("RelaxTest", "users", "a", "custom", "rw"))
+    assert refusal(Change("RelaxTest", "users", "a", "deny", "r")) == ""
+
+
+def test_apply_and_rollback():
+    nas = Nas({("RelaxTest", "local_user", "relaxtest"): "", ("RelaxTest", "local_group", "users"): "r"})
+    changes = [Change("RelaxTest", "users", "relaxtest", "", "rw"),
+               Change("RelaxTest", "groups", "users", "r", "")]
+    lines = []
+    apply_changes(nas, changes, lines.append)
+    assert [c.status for c in changes] == ["appliqué", "appliqué"]
+    assert nas.rights[("RelaxTest", "local_user", "relaxtest")] == "rw"
+    assert lines[0].startswith("✓ RelaxTest : relaxtest")
+
+    back = apply_changes(nas, rollback_of(changes))
+    assert [c.status for c in back] == ["appliqué", "appliqué"]
+    assert nas.rights == {("RelaxTest", "local_user", "relaxtest"): "",
+                          ("RelaxTest", "local_group", "users"): "r"}
+
+
+def test_stops_at_first_problem():
+    nas = Nas({}, ignore={("RelaxTest", "local_user", "a")})
+    changes = [Change("RelaxTest", "users", "a", "", "rw"), Change("RelaxTest", "users", "b", "", "r")]
+    apply_changes(nas, changes)
+    assert [c.status for c in changes] == ["différent", "non tenté"]
+    assert nas.sent == [("RelaxTest", "local_user", "a")]
+    assert rollback_of(changes)[0].after == ""  # le retour arrière couvre aussi l'écart
+
+
+def test_refused_change_sends_nothing():
+    nas = Nas({})
+    changes = [Change("VD3E", "users", "a", "", "rw"), Change("RelaxTest", "users", "b", "", "r")]
+    apply_changes(nas, changes)
+    assert [c.status for c in changes] == ["échec", "non tenté"] and nas.sent == []
+
+
+def test_nas_error_is_reported():
+    nas = Nas({}, fail={("RelaxTest", "local_user", "a")})
+    changes = [Change("RelaxTest", "users", "a", "", "rw")]
+    apply_changes(nas, changes)
+    assert changes[0].status == "échec" and changes[0].error
+
+
+def test_guard_still_applies_without_write_mode():
+    nas = Nas({})
+    nas.write_enabled = False
+    changes = [Change("RelaxTest", "users", "a", "", "rw")]
+    apply_changes(nas, changes)
+    assert changes[0].status == "échec" and "lecture seule" in changes[0].error and nas.sent == []
+
+
+def test_journal(tmp_path):
+    path = save_journal([Change("RelaxTest", "users", "a", "", "rw", status="appliqué")],
+                        "DS415+", "application", tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["action"] == "application" and data["changes"][0]["status"] == "appliqué"
