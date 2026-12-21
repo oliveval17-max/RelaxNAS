@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
 
 from .dsm_client import PERMISSION_API, TEST_ACCOUNT, TEST_SHARE, DsmClient, DsmError
-from .inventory import API_NAMES, SESSION_ERRORS, Inventory
+from .inventory import API_NAMES, SESSION_ERRORS
 from .planner import RIGHT_LABELS
 
 # Ordre de l'essai : chaque droit simple, puis « aucun » (non relevé dans DSM : on vérifie).
@@ -59,17 +59,11 @@ class Result:
         return data
 
 
-def read_right(client: DsmClient) -> str | None:
-    """Droit actuel de relaxtest sur RelaxTest, relu sur le NAS ; None si le dossier est absent."""
-    inventory = Inventory(client)
-    inventory.sections["shares"] = {"shares": [{"name": TEST_SHARE}]}
-    inventory.collect_share_permissions()
-    rights = (inventory.sections.get("share_rights") or {}).get(TEST_SHARE)
-    if rights is None:
-        problems = inventory.errors + inventory.warnings
-        detail = problems[-1]["error"] if problems else "raison inconnue"
-        raise DsmError(f"Droits de « {TEST_SHARE} » illisibles : {detail}")
-    return rights.get(TEST_ACCOUNT, "")
+def read_right(client: DsmClient) -> str:
+    """Droit actuel de relaxtest sur RelaxTest, relu sur le NAS."""
+    from .apply import read_rights
+
+    return read_rights(client, TEST_SHARE)["users"].get(TEST_ACCOUNT, "")
 
 
 def check_setup(client: DsmClient) -> str:
@@ -107,6 +101,7 @@ def write(client: DsmClient, right: str, version: int, preferred: list[str]) -> 
 
 def run_test(client: DsmClient, say: Callable[[str], None] = print) -> Result:
     result = Result()
+    client.write_enabled = True  # l'essai est une écriture voulue (--essai-ecriture puis OUI)
     client.api_info(API_NAMES)
     info = client.call("SYNO.DSM.Info", "getinfo", version=client.best_version("SYNO.DSM.Info", 2) or 1)
     result.dsm = f"{(info or {}).get('model', '?')} · {(info or {}).get('version_string', '?')}"

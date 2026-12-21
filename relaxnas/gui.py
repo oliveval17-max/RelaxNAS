@@ -2,8 +2,10 @@
 
 Écran 1 : connexion. Écran 2 : droits des utilisateurs et des groupes sur
 les dossiers partagés, à cocher. Fenêtre « plan » : dry-run des différences.
-Aucune modification du NAS : l'application du profil arrivera en v0.3,
-après récapitulatif validé.
+Lecture seule par défaut. Le « mode écriture » (v0.3) ajoute un bouton
+« Appliquer » à la fenêtre des changements prévus : confirmation, mot de passe
+redemandé, application un par un avec relecture, journal et retour arrière.
+Pour l'instant, seul le dossier d'essai « RelaxTest » peut être modifié.
 
 Lancement : python -m relaxnas --gui
 """
@@ -21,9 +23,10 @@ import customtkinter as ctk
 
 from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
-from .dsm_client import DsmError
+from .apply import Change, apply_changes, changes_from, line, refusal, rollback_of, save_journal
+from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
-from .inventory import Inventory
+from .inventory import API_NAMES, Inventory
 from .planner import build_plan, count_changes
 from .textes import MISSING_PDF, accord, nb, resume_bilan, resume_changements
 
@@ -183,6 +186,8 @@ class RelaxNasApp:
         self.guard = LoginGuard()
         self.connection_note = ""
         self.findings: list = []
+        self.endpoint: dict[str, Any] = {}
+        self.var_write = tk.BooleanVar(master=root, value=False)
 
         root.title("RelaxNAS — configuration DSM (lecture seule)")
         root.geometry("1040x680")
@@ -450,6 +455,8 @@ class RelaxNasApp:
                 self.root.after(0, lambda: self.lbl_status.configure(
                     text=f"Connexion à {client.scheme}://{host}:{client.port}…"))
                 client.login(account, password)
+                self._pending_endpoint = {"host": host, "port": client.port, "scheme": client.scheme,
+                                          "verify": verify, "account": account}
                 snapshot = Inventory(client).collect()
                 self.root.after(0, lambda: self._on_loaded(snapshot, None, found.note))
             except DsmError as exc:
@@ -478,6 +485,8 @@ class RelaxNasApp:
                 self.btn_connect.configure(state="disabled", text="Lire le NAS")
             return
         self.guard.success(host, account)
+        self.endpoint = getattr(self, "_pending_endpoint", {})
+        self.var_write.set(False)  # chaque NAS lu repart en lecture seule
         self.connection_note = note
         self.load_snapshot(snapshot or {})
 
@@ -606,8 +615,9 @@ class RelaxNasApp:
         head.pack(fill="x", padx=20, pady=(16, 4))
         self.lbl_title = self._label(head, "", font=self.f_h1)
         self.lbl_title.pack(anchor="w")
-        self._label(head, "Coche les droits souhaités puis « Voir les changements prévus ». Rien n'est modifié sur le NAS.",
-                    font=self.f_small, color=FG_DIM).pack(anchor="w")
+        self.lbl_hint = self._label(head, "", font=self.f_small, color=FG_DIM)
+        self.lbl_hint.pack(anchor="w")
+        self._on_write_mode()
 
         cols = ctk.CTkFrame(main, fg_color="transparent")
         cols.pack(fill="x", padx=20, pady=(12, 2))
@@ -630,6 +640,13 @@ class RelaxNasApp:
         foot = self.foot
         self.lbl_changed = self._label(foot, "Aucun changement", color=FG_DIM)
         self.lbl_changed.pack(side="left", padx=20)
+        self.sw_write = ctk.CTkSwitch(
+            foot, text="Mode écriture", variable=self.var_write, command=self._on_write_mode,
+            progress_color=ACCENT, button_color=FG, font=self.f_small, text_color=FG_DIM)
+        tip(self.sw_write,
+            "Désactivé par défaut : RelaxNAS ne fait que lire. Activé, la fenêtre des changements "
+            f"prévus propose « Appliquer ». Pour l'instant, seul le dossier d'essai « {TEST_SHARE} » "
+            "peut être modifié.").pack(side="left", padx=8)
         tip(self._primary(foot, "Voir les changements prévus", self._show_plan, width=230),
             "Affiche la liste de ce qui changerait sur le NAS. Rien n'est appliqué : "
             "c'est une simulation.").pack(side="right", padx=(8, 18))
@@ -954,9 +971,178 @@ class RelaxNasApp:
                 text.insert("end", f"{prefix} {action['label']}\n", action["kind"])
             counts = count_changes(actions)
             text.insert("end", f"\nTotal : {resume_changements(counts)}\n")
+        allowed = self._write_section(win, text) if self.var_write.get() and actions else []
         text.configure(state="disabled")
-        self._secondary(win, "Fermer", win.destroy, width=120).pack(anchor="e", padx=20, pady=(0, 16))
+        buttons = ctk.CTkFrame(win, fg_color="transparent")
+        buttons.pack(fill="x", padx=20, pady=(0, 16))
+        self._secondary(buttons, "Fermer", win.destroy, width=120).pack(side="right")
+        if allowed:
+            tip(self._primary(buttons, "Appliquer…",
+                              lambda: self._confirm_apply(allowed, "application", win), width=150),
+                "Demande une confirmation et le mot de passe avant le moindre changement.").pack(
+                side="right", padx=(0, 8))
         win.after(100, win.lift)
+
+    # ------------------------------------------------------------------
+    # Mode écriture (v0.3)
+    # ------------------------------------------------------------------
+    def _on_write_mode(self) -> None:
+        on = self.var_write.get()
+        if getattr(self, "lbl_hint", None) is not None and self.lbl_hint.winfo_exists():
+            self.lbl_hint.configure(
+                text=(f"Mode écriture : « Voir les changements prévus » permet d'appliquer, "
+                      f"seulement sur le dossier « {TEST_SHARE} »." if on else
+                      "Coche les droits souhaités puis « Voir les changements prévus ». "
+                      "Rien n'est modifié sur le NAS."),
+                text_color=WARN if on else FG_DIM)
+        self.root.title("RelaxNAS — configuration DSM" + (" (mode écriture)" if on else " (lecture seule)"))
+
+    def _write_section(self, win: tk.Misc, text: ctk.CTkTextbox) -> list[Change]:
+        """Ajoute au plan ce qui sera appliqué ou ignoré ; renvoie les changements applicables."""
+        changes = changes_from(self.current, self.desired)
+        allowed = [c for c in changes if not refusal(c)]
+        ignored = [c for c in changes if refusal(c)]
+        text.insert("end", f"\nMode écriture : {nb(len(allowed), 'changement')} "
+                           f"{accord(len(allowed), 'applicable', 'applicables')}.\n")
+        for change in ignored:
+            text.insert("end", f"  ignoré : {change.label()} ({refusal(change)})\n", "retrait")
+        return allowed
+
+    def _confirm_apply(self, changes: list[Change], action: str, parent: tk.Misc | None = None) -> None:
+        """Confirmation : liste, sauvegarde DSM, mot de passe redemandé (jamais gardé)."""
+        if not self.endpoint:
+            messagebox.showerror("Impossible d'appliquer", "Relis d'abord le NAS.")
+            return
+        rollback = action == "retour arrière"
+        win = ctk.CTkToplevel(self.root, fg_color=BG)
+        win.title("Retour arrière" if rollback else "Appliquer sur le NAS")
+        win.geometry("660x560")
+        win.transient(self.root)
+        self._label(win, "Retour arrière" if rollback else "Appliquer sur le NAS",
+                    font=self.f_h1).pack(anchor="w", padx=20, pady=(18, 0))
+        self._label(win, f"{nb(len(changes), 'changement')}, un par un. Chacun est relu sur le NAS ; "
+                         "RelaxNAS s'arrête au premier écart.",
+                    font=self.f_small, color=FG_DIM).pack(anchor="w", padx=20, pady=(0, 8))
+        box = ctk.CTkTextbox(win, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS, height=150,
+                             border_width=1, border_color=BORDER, wrap="word",
+                             font=ctk.CTkFont(family="Consolas", size=12))
+        box.pack(fill="both", expand=True, padx=20)
+        box.insert("end", "\n".join(c.label() for c in changes))
+        box.configure(state="disabled")
+
+        checked = tk.BooleanVar(master=win, value=rollback)
+        if not rollback:
+            self._label(win, "Avant d'appliquer, fais une sauvegarde de la configuration dans DSM :\n"
+                             "Panneau de configuration → Mise à jour et restauration → "
+                             "Sauvegarde de configuration → Sauvegarder.",
+                        font=self.f_small, color=WARN, justify="left").pack(anchor="w", padx=20, pady=(10, 4))
+            ctk.CTkCheckBox(win, text="C'est fait (ou je choisis de m'en passer pour cet essai)",
+                            variable=checked, font=self.f_small, text_color=FG, fg_color=ACCENT,
+                            hover_color=ACCENT_HOVER, command=lambda: refresh()).pack(anchor="w", padx=20)
+        self._label(win, f"Mot de passe de {self.endpoint['account']} (non enregistré) :",
+                    font=self.f_small, color=FG_DIM).pack(anchor="w", padx=20, pady=(10, 2))
+        pwd = self._entry(win, "Mot de passe", show="•")
+        pwd.pack(fill="x", padx=20)
+        status = self._label(win, "", font=self.f_small, color=FG_DIM)
+        status.pack(anchor="w", padx=20, pady=(6, 0))
+        buttons = ctk.CTkFrame(win, fg_color="transparent")
+        buttons.pack(fill="x", padx=20, pady=(8, 16))
+        go = self._primary(buttons, "Revenir en arrière" if rollback else "Appliquer", lambda: start(),
+                           width=180)
+        go.pack(side="right", padx=(8, 0))
+        self._secondary(buttons, "Annuler", win.destroy, width=120).pack(side="right")
+
+        def refresh(_event=None) -> None:
+            ready = checked.get() and bool(pwd.get())
+            go.configure(state="normal" if ready else "disabled",
+                         fg_color=ACCENT if ready else SURFACE_HI)
+
+        pwd.bind("<KeyRelease>", refresh)
+        refresh()
+
+        def start() -> None:
+            if str(go.cget("state")) == "disabled":
+                return
+            password = pwd.get()
+            go.configure(state="disabled", text="En cours…")
+            status.configure(text="Connexion au NAS…", text_color=FG_DIM)
+            threading.Thread(target=lambda: self._run_apply(changes, action, password, win),
+                             daemon=True).start()
+
+        win.after(100, win.lift)
+        if parent is not None:
+            parent.destroy()
+
+    def _run_apply(self, changes: list[Change], action: str, password: str, win: tk.Misc) -> None:
+        """Dans un fil à part : connexion, copie avant, application, journal, déconnexion."""
+        ep = self.endpoint
+        client = DsmClient(ep["host"], port=ep["port"], scheme=ep["scheme"], verify=ep["verify"],
+                           write_enabled=True)
+        error, journal, before = None, None, None
+        try:
+            client.api_info(API_NAMES)
+            client.login(ep["account"], password)
+            if action == "application":
+                before = save_snapshot(self.snapshot, Path("."))
+            apply_changes(client, changes)
+        except DsmError as exc:
+            error = exc
+        except Exception as exc:  # noqa: BLE001 — la fenêtre ne doit jamais rester bloquée
+            error = DsmError(f"Erreur inattendue : {exc}")
+        finally:
+            client.logout()
+        if any(c.status != "prévu" for c in changes):
+            info = self.snapshot.get("dsm_info", {}) or {}
+            nas = f"{info.get('hostname', ep['host'])} · {info.get('model', '')}"
+            try:
+                journal = save_journal(changes, nas, action, Path("."))
+            except OSError:
+                journal = None
+        self.root.after(0, lambda: self._on_applied(changes, action, error, journal, before, win))
+
+    def _on_applied(self, changes: list[Change], action: str, error: Exception | None,
+                    journal: Path | None, before: Path | None, win: tk.Misc) -> None:
+        if win.winfo_exists():
+            win.destroy()
+        for change in changes:  # l'écran reflète ce que le NAS a relu
+            if change.read_back is not None:
+                for matrix in (self.current, self.desired):
+                    matrix[change.kind].setdefault(change.share, {})[change.name] = change.read_back
+        if self.view == "rights" and self.share_switches:
+            self._sync_switches()
+            self._refresh_changed_count()
+
+        done = [c for c in changes if c.status == "appliqué"]
+        ok = error is None and len(done) == len(changes)
+        res = ctk.CTkToplevel(self.root, fg_color=BG)
+        res.title("Résultat")
+        res.geometry("660x480")
+        res.transient(self.root)
+        title = ("Retour arrière terminé" if action == "retour arrière" else "Changements appliqués") \
+            if ok else "Application incomplète"
+        self._label(res, title, font=self.f_h1, color=OK_GREEN if ok else WARN).pack(
+            anchor="w", padx=20, pady=(18, 4))
+        box = ctk.CTkTextbox(res, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS,
+                             border_width=1, border_color=BORDER, wrap="word",
+                             font=ctk.CTkFont(family="Consolas", size=12))
+        box.pack(fill="both", expand=True, padx=20)
+        if error is not None:
+            box.insert("end", f"{error}\n\n")
+        box.insert("end", "\n".join(line(c) for c in changes))
+        if before is not None:
+            box.insert("end", f"\n\nCopie de l'état avant : {before.resolve()}")
+        if journal is not None:
+            box.insert("end", f"\nJournal : {journal.resolve()}")
+        box.configure(state="disabled")
+        buttons = ctk.CTkFrame(res, fg_color="transparent")
+        buttons.pack(fill="x", padx=20, pady=(8, 16))
+        self._secondary(buttons, "Fermer", res.destroy, width=120).pack(side="right")
+        back = rollback_of(changes)
+        if action == "application" and back:
+            tip(self._primary(buttons, "Revenir en arrière",
+                              lambda: self._confirm_apply(back, "retour arrière", res), width=180),
+                "Remet les droits d'avant, un par un, avec relecture.").pack(side="right", padx=(0, 8))
+        res.after(100, res.lift)
 
     def _save_json(self) -> None:
         self.snapshot["security_report"] = [f.to_dict() for f in self.findings]
