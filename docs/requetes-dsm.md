@@ -1,0 +1,58 @@
+# Requêtes DSM relevées dans l'interface web
+
+Règle du projet : **ne jamais deviner un champ DSM**. Chaque requête d'écriture que
+RelaxNAS enverra doit d'abord avoir été relevée ici, dans l'interface DSM, avec les
+outils de développement du navigateur (onglet Réseau).
+
+Aucune donnée réelle : seuls un dossier et un compte de test sont utilisés
+(`RelaxTest`, `relaxtest`). Les identifiants de session (`_sid`, `SynoToken`) ne
+sont jamais recopiés.
+
+## Droits d'un dossier partagé — DSM 6.2.4 (DS411, 21/12/2026)
+
+Relevé dans **Panneau de configuration → Dossier partagé → RelaxTest → Modifier →
+Permissions**, en cochant une case puis **OK**.
+
+### Écriture
+
+DSM envoie un lot (`SYNO.Entry.Request`, `mode="sequential"`, `stop_when_error=true`)
+dont la **première** requête change le droit :
+
+```json
+{"api": "SYNO.Core.Share.Permission", "method": "set", "version": 1,
+ "name": "RelaxTest", "user_group_type": "local_user",
+ "permissions": [{"name": "relaxtest", "is_readonly": false, "is_writable": true,
+                  "is_deny": false, "is_custom": false}]}
+```
+
+| Case cochée dans DSM | is_readonly | is_writable | is_deny |
+|---|---|---|---|
+| Lecture/écriture | false | **true** | false |
+| Lecture seule | **true** | false | false |
+| Pas d'accès | false | false | **true** |
+
+- **Seul le compte modifié est envoyé**, pas la liste complète : les autres droits ne sont pas réécrits.
+- Pour un **groupe** : même requête avec `"user_group_type": "local_group"` (relevé avec le groupe `users`).
+- La **deuxième** requête du lot est un `SYNO.Core.Share` `set`, **chiffré par le navigateur**
+  (`__cIpHeRtExT`, RSA + AES) : l'interface réenregistre l'onglet Général du dossier. Illisible
+  et a priori inutile pour un changement de droit. **À vérifier** : `SYNO.Core.Share.Permission`
+  `set` seul suffit (essai sur RelaxTest uniquement, puis relecture).
+- **Personnalisé** (`is_custom`) ouvre l'éditeur de droits fins (ACL : traverser, lister,
+  attributs…). RelaxNAS ne l'écrit jamais : il l'affiche « personnalisé » et laisse DSM s'en charger.
+- **Non relevé** : retirer un droit (aucune case cochée). À relever avant de proposer « aucun ».
+
+### Lecture (faite par l'interface pour réafficher la fenêtre)
+
+Requête directe, hors lot :
+
+```
+api=SYNO.Core.Share.Permission  method=list  version=1
+name="RelaxTest"  user_group_type="local_user" (ou "local_group")
+action="enum"  offset=0  limit=50  is_unite_permission=false  with_inherit=true
+```
+
+RelaxNAS lit aujourd'hui avec `action="find"` et `with_inherit=false` (validé sur DS411 et DS415+).
+
+## Droits d'un dossier partagé — DSM 7
+
+À relever sur le DS415+ (DSM 7.1.1), de la même façon.

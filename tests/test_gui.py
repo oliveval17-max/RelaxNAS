@@ -241,3 +241,18 @@ def test_gui_opens_first_active_account_and_names_the_real_button(root):
     import relaxnas.gui as gui
     source = open(gui.__file__, encoding="utf-8").read()
     assert "Voir le plan" not in source
+
+
+def test_gui_locks_refusal_and_custom_rights(root):
+    from relaxnas.gui import RelaxNasApp
+
+    snapshot = dict(SNAPSHOT, share_rights={"Photos": {"pierre": "deny"}})
+    app = RelaxNasApp(root)
+    app.load_snapshot(snapshot)
+    app._select("pierre")
+    root.update_idletasks()
+    boxes = app.share_switches["Photos"]
+    assert boxes["r"].cget("state") == "disabled" and boxes["rw"].cget("state") == "disabled"
+    assert app.share_notes["Photos"].cget("text") == "pas d'accès"
+    assert "refus" in app.share_notes["Photos"]._relax_tooltip.text
+    assert app.plan_actions() == []

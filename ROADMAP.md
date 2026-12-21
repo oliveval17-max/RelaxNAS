@@ -19,7 +19,7 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 
 **Prochaines étapes, dans l'ordre**
 1. Rapport imprimable (PDF) : développé, à essayer sur le DS411 et le DS415+.
-2. v0.3 : écrire les droits des dossiers, en commençant par capturer les vraies requêtes DSM (DS415+, puis DS411).
+2. v0.3 : écrire les droits des dossiers. Requêtes DSM 6 relevées le 21/12/2026 (DS411) ; reste DSM 7 (DS415+). Dossier `RelaxTest` et compte `relaxtest` créés sur le DS411 pour les essais.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
 - Ne jamais deviner un champ DSM : lire ce que le NAS renvoie vraiment, puis vérifier dans l'interface DSM. Exemples piégeux : `smb_min_protocol` 1 = SMB2 ; `enable_ntp` vaut « ntp » ; l'IPv6 n'est pas dans la liste des interfaces sur DSM 7.
@@ -120,7 +120,12 @@ Aucune écriture, seulement de la lecture et des recommandations.
 
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
-- [ ] Capturer les vraies requêtes de DSM (outils développeur du navigateur) lors d'un changement de droit, sur DSM 6 et DSM 7
+- [x] Capturer les vraies requêtes de DSM lors d'un changement de droit : **DSM 6 relevé** sur le DS411 le 21/12/2026 (voir `docs/requetes-dsm.md`)
+- [ ] Même relevé sur DSM 7 (DS415+)
+- [ ] Relever la requête qui retire un droit (aucune case cochée)
+- [ ] Vérifier qu'un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré que l'interface ajoute (sur RelaxTest uniquement)
+- [x] Lecture : « Pas d'accès » (refus) et « Personnalisé » distingués de l'absence de droit ; cases verrouillées dans l'interface
+- Décision : « Personnalisé » (droits fins) n'est jamais modifié par RelaxNAS, seulement affiché
 - [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
 - [ ] Liste blanche d'actions d'écriture précises (pas de méthode générique)
 - [ ] Sauvegarde de la configuration DSM (fichier .dss) avant chaque application, si l'API le permet ; sinon rappel de la faire depuis DSM (Panneau de configuration → Mise à jour et restauration → Sauvegarde de configuration)

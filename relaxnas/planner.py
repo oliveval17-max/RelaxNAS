@@ -6,7 +6,13 @@ liste lisible des différences. L'application du profil arrivera en v0.3.
 
 from __future__ import annotations
 
-RIGHT_LABELS = {"rw": "lecture/écriture", "r": "lecture seule", "": "aucun"}
+RIGHT_LABELS = {
+    "rw": "lecture/écriture",
+    "r": "lecture seule",
+    "deny": "pas d'accès",
+    "custom": "personnalisé",
+    "": "aucun",
+}
 
 
 def build_plan(

@@ -48,3 +48,10 @@ def test_count_changes():
         {"kind": "retrait"},
     ]
     assert count_changes(actions) == {"ajout": 2, "retrait": 1, "modification": 0}
+
+
+def test_plan_labels_refusal_and_custom():
+    from relaxnas.planner import build_plan
+
+    actions = build_plan({"D": {"eve": "deny"}}, {"D": {"eve": "r"}})
+    assert actions[0]["label"] == "D : eve — pas d'accès → lecture seule"

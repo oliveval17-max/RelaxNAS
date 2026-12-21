@@ -117,7 +117,13 @@ class Variant(NamedTuple):
 
 
 def rights_matrix(permissions: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """{dossier: réponse DSM} → {dossier: {nom: "rw" | "r" | ""}}."""
+    """{dossier: réponse DSM} → {dossier: {nom: droit}}.
+
+    Droits : "rw" (lecture/écriture), "r" (lecture seule), "deny" (pas d'accès : refus
+    qui l'emporte sur les droits des groupes), "custom" (personnalisé : droits fins
+    réglés dans DSM, que RelaxNAS ne modifie jamais), "" (aucun droit réglé ici).
+    Champs vérifiés sur DSM 6.2.4 (DS411, 21/12/2026), voir docs/requetes-dsm.md.
+    """
     matrix: dict[str, dict[str, str]] = {}
     for share, data in permissions.items():
         names: dict[str, str] = {}
@@ -125,7 +131,11 @@ def rights_matrix(permissions: dict[str, Any]) -> dict[str, dict[str, str]]:
             name = item.get("name")
             if not name:
                 continue
-            if item.get("is_writable"):
+            if item.get("is_custom"):
+                names[name] = "custom"
+            elif item.get("is_deny"):
+                names[name] = "deny"
+            elif item.get("is_writable"):
                 names[name] = "rw"
             elif item.get("is_readonly"):
                 names[name] = "r"

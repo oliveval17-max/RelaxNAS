@@ -54,6 +54,14 @@ STATUS_PLURALS = {
 }
 
 RADIUS = 14
+SPECIAL_RIGHTS = {
+    "deny": ("pas d'accès",
+             "« Pas d'accès » est un refus : il l'emporte sur les droits donnés par les groupes. "
+             "Il se règle dans DSM (Dossier partagé → Modifier → Permissions)."),
+    "custom": ("personnalisé",
+               "Des droits fins ont été réglés dans DSM (case « Personnalisé »). RelaxNAS ne les "
+               "modifie pas, pour ne rien casser : à changer dans DSM si besoin."),
+}
 VIEWS = {"rights": "Droits des dossiers", "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
 
@@ -834,6 +842,7 @@ class RelaxNasApp:
 
     def _build_share_rows(self) -> None:
         self.share_switches = {}
+        self.share_notes = {}
         if not self.shares:
             self._label(self.share_list, "Aucun dossier partagé lu.", color=FG_MUTED).pack(pady=20)
             return
@@ -854,6 +863,10 @@ class RelaxNasApp:
                 badge = ctk.CTkFrame(line, fg_color=SURFACE_HI, corner_radius=8)
                 badge.pack(side="left", padx=8)
                 self._label(badge, "corbeille", font=self.f_small, color=FG_DIM).pack(padx=8, pady=1)
+            note = self._label(line, "", font=self.f_small, color=WARN)
+            note.pack(side="left", padx=8)
+            tip(note, "")  # texte choisi selon le compte affiché
+            self.share_notes[name] = note
             if share.get("vol_path"):
                 self._label(left, f"{share['vol_path']}/{name}", font=self.f_small,
                             color=FG_MUTED).pack(anchor="w")
@@ -871,10 +884,17 @@ class RelaxNasApp:
         matrix = self.desired[self.kind]
         for share, boxes in self.share_switches.items():
             right = matrix.get(share, {}).get(self.selected, "") if self.selected else ""
+            # « Pas d'accès » et « Personnalisé » se règlent dans DSM : cases verrouillées.
+            locked = right in SPECIAL_RIGHTS
             for key, box in boxes.items():
                 on = right == "rw" if key == "rw" else right in ("r", "rw")
                 box.select() if on else box.deselect()
-                box.configure(state="normal" if self.selected else "disabled")
+                box.configure(state="normal" if self.selected and not locked else "disabled")
+            note = self.share_notes.get(share)
+            if note is not None:
+                label, help_text = SPECIAL_RIGHTS.get(right, ("", ""))
+                note.configure(text=label)
+                note._relax_tooltip.text = help_text
 
     def _on_toggle(self, share: str, key: str) -> None:
         if not self.selected:

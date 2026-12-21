@@ -562,3 +562,18 @@ def test_share_permissions_stops_on_session_error():
     # home échoue avec session expirée → Photos et Docs ne sont PAS essayés
     assert attempted == ["home"]
     assert inventory.sections.get("share_permissions") is None or "Photos" not in inventory.sections.get("share_permissions", {})
+
+
+def test_rights_matrix_distinguishes_refusal_and_custom():
+    """Champs réels de DSM 6.2.4 (DS411, 21/12/2026) : is_readonly, is_writable, is_deny, is_custom."""
+    from relaxnas.inventory import rights_matrix
+
+    def item(name, **flags):
+        base = {"is_readonly": False, "is_writable": False, "is_deny": False, "is_custom": False}
+        return dict(base, name=name, **flags)
+
+    matrix = rights_matrix({"Test": {"items": [
+        item("ecrit", is_writable=True), item("lit", is_readonly=True),
+        item("refuse", is_deny=True), item("fin", is_custom=True), item("rien"),
+    ]}})
+    assert matrix["Test"] == {"ecrit": "rw", "lit": "r", "refuse": "deny", "fin": "custom", "rien": ""}
