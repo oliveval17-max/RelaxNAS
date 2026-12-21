@@ -53,6 +53,18 @@ action="enum"  offset=0  limit=50  is_unite_permission=false  with_inherit=true
 
 RelaxNAS lit aujourd'hui avec `action="find"` et `with_inherit=false` (validé sur DS411 et DS415+).
 
+## Essai d'écriture : `--essai-ecriture`
+
+Plutôt que de relever DSM 7 dans le navigateur, RelaxNAS essaie lui-même la requête
+ci-dessus, **uniquement** pour le compte `relaxtest` sur le dossier `RelaxTest` (le
+client refuse toute autre écriture avant le moindre envoi). Pour chaque droit
+(lecture/écriture, lecture seule, pas d'accès, puis aucun), il envoie la requête, relit
+le NAS et compare ; il s'arrête au premier écart et remet toujours le droit de départ.
+Un droit « personnalisé » de départ arrête l'essai sans rien envoyer.
+
+Le compte rendu `relaxnas_essai_ecriture_*.json` indique, pour chaque droit, la forme
+qui a marché (lot ou requête directe) et ce que le NAS a relu.
+
 ## Droits d'un dossier partagé — DSM 7
 
-À relever sur le DS415+ (DSM 7.1.1), de la même façon.
+À vérifier sur le DS415+ (DSM 7.1.1) avec `--essai-ecriture`.

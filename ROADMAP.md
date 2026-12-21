@@ -121,7 +121,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
 - [x] Capturer les vraies requêtes de DSM lors d'un changement de droit : **DSM 6 relevé** sur le DS411 le 21/12/2026 (voir `docs/requetes-dsm.md`)
-- [ ] Même relevé sur DSM 7 (DS415+)
+- [ ] Même relevé sur DSM 7 (DS415+) : essai `--essai-ecriture` (compte `relaxtest`, dossier `RelaxTest`)
 - [ ] Relever la requête qui retire un droit (aucune case cochée)
 - [ ] Vérifier qu'un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré que l'interface ajoute (sur RelaxTest uniquement)
 - [x] Lecture : « Pas d'accès » (refus) et « Personnalisé » distingués de l'absence de droit ; cases verrouillées dans l'interface

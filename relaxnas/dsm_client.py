@@ -2,7 +2,8 @@
 
 La lecture seule est imposée ici, pas seulement promise : toute méthode
 hors de READ_METHODS est refusée avant le moindre envoi au NAS.
-Seule exception : login/logout sur SYNO.API.Auth.
+Exceptions : login/logout sur SYNO.API.Auth, et l'unique écriture de l'essai
+(write_test_permission), limitée au dossier et au compte de test.
 """
 
 from __future__ import annotations
@@ -28,6 +29,17 @@ INFO_PATHS = ("query.cgi", "entry.cgi")
 AUTH_PATHS = ("entry.cgi", "auth.cgi")
 API_NOT_FOUND = 102
 
+# Essai d'écriture (v0.3) : seule écriture possible, et seulement sur ce dossier et ce compte.
+TEST_SHARE = "RelaxTest"
+TEST_ACCOUNT = "relaxtest"
+PERMISSION_API = "SYNO.Core.Share.Permission"
+WRITE_FLAGS = {
+    "rw": {"is_readonly": False, "is_writable": True, "is_deny": False, "is_custom": False},
+    "r": {"is_readonly": True, "is_writable": False, "is_deny": False, "is_custom": False},
+    "deny": {"is_readonly": False, "is_writable": False, "is_deny": True, "is_custom": False},
+    "": {"is_readonly": False, "is_writable": False, "is_deny": False, "is_custom": False},
+}
+
 # Réponse en clair à une demande HTTPS (ex. port 5000) : ce n'est pas un certificat refusé.
 NOT_TLS_MARKS = ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
 
@@ -51,13 +63,32 @@ class ReadOnlyViolation(DsmError):
     """Méthode refusée par le garde-fou lecture seule (rien n'a été envoyé)."""
 
 
-def check_read_only(api: str, method: str) -> None:
+def check_read_only(api: str, method: str, params: dict[str, Any] | None = None) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
+        return
+    if _is_test_write(api, method, params or {}):
         return
     if method not in READ_METHODS:
         raise ReadOnlyViolation(
             f"Méthode « {api}.{method} » refusée : RelaxNAS est en lecture seule."
         )
+
+
+def _is_test_write(api: str, method: str, params: dict[str, Any]) -> bool:
+    """Vrai seulement pour le droit du compte de test sur le dossier de test."""
+    if (api, method) != (PERMISSION_API, "set"):
+        return False
+    if params.get("name") != TEST_SHARE or params.get("user_group_type") != "local_user":
+        return False
+    entries = params.get("permissions")
+    if isinstance(entries, str):
+        try:
+            entries = json.loads(entries)
+        except ValueError:
+            return False
+    return (isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)
+            and entries[0].get("name") == TEST_ACCOUNT
+            and {k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
 
 
 class DsmClient:
@@ -164,7 +195,7 @@ class DsmClient:
     ) -> Any:
         if http_method not in TRANSPORTS:
             raise ValueError(f"Transport inconnu : {http_method}")
-        check_read_only(api, method)
+        check_read_only(api, method, params)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)
@@ -258,6 +289,18 @@ class DsmClient:
 
     def has_api(self, api: str) -> bool:
         return api in self._api_cache
+
+    def write_test_permission(self, right: str, version: int, transport: str) -> None:
+        """Seule écriture de RelaxNAS pour l'instant : le droit de « relaxtest » sur « RelaxTest ».
+
+        Forme relevée dans l'interface DSM 6.2.4 (docs/requetes-dsm.md).
+        """
+        entry = {"name": TEST_ACCOUNT, **WRITE_FLAGS[right]}
+        # Dans un lot (compound), la liste reste une liste, comme dans l'interface DSM ;
+        # en requête directe, elle est envoyée en texte JSON.
+        entries = [entry] if transport == "compound" else json.dumps([entry])
+        params = {"name": TEST_SHARE, "user_group_type": "local_user", "permissions": entries}
+        self._call(PERMISSION_API, "set", version=version, params=params, http_method=transport)
 
     def login(self, account: str, password: str, otp_code: str | None = None) -> None:
         params = {
