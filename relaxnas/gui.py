@@ -598,7 +598,7 @@ class RelaxNasApp:
         head.pack(fill="x", padx=20, pady=(16, 4))
         self.lbl_title = self._label(head, "", font=self.f_h1)
         self.lbl_title.pack(anchor="w")
-        self._label(head, "Coche les droits souhaités puis « Voir le plan ». Rien n'est modifié sur le NAS.",
+        self._label(head, "Coche les droits souhaités puis « Voir les changements prévus ». Rien n'est modifié sur le NAS.",
                     font=self.f_small, color=FG_DIM).pack(anchor="w")
 
         cols = ctk.CTkFrame(main, fg_color="transparent")
@@ -815,7 +815,9 @@ class RelaxNasApp:
             self.entity_buttons[name] = btn
         previous, self.selected = self.selected, None
         if names:
-            self._select(previous if previous in names else names[0])
+            # Premier compte actif par défaut : « admin » est souvent désactivé.
+            active = [n for n in names if not (self.kind == "users" and n in self.disabled_users)]
+            self._select(previous if previous in names else (active or names)[0])
         else:
             self.lbl_title.configure(text=KINDS[self.kind])
             self._sync_switches()

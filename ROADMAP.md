@@ -13,8 +13,7 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 - DSM 6 (DS411, 6.2.4) : 29 points sur 29 lus le 21/12/2026 et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un ; rapport PDF et adresse « IP:5001 » essayés sous Windows 11.
 - Windows 11 et Linux Mint : vérifiés à la main ; Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
 
-**Reste à faire sur le DS411 (DSM 6)**
-1. Essayer la nouvelle interface (aide, mots simples, onglets, bouton du rapport) sous Windows 11 : elle n'a été vue que sous Linux Mint.
+**Interface sous Windows 11** : essayée sur le DS411 le 21/12/2026 (connexion par « IP:5001 », onglets, aide, rapport PDF). Corrigé ensuite : le texte citait l'ancien bouton « Voir le plan », et le premier compte affiché était « admin », désactivé.
 
 **À savoir sur le DS415+** : le 19/12, l'assistant « Configurer le routeur » a été ouvert pour vérifier un chemin. Il a mémorisé la Freebox (aucune règle créée, aucun port ouvert). Le bilan affiche donc « Une box est configurée dans DSM ». C'est sans danger, à effacer si on veut repartir d'un NAS vierge.
 
