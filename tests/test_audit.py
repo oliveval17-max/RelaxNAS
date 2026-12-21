@@ -302,3 +302,32 @@ def test_snmp_and_account_protection():
     f = by_id(run_audit(snap))
     assert f["snmp"].status == "warn"
     assert f["account_protection"].status == "info"
+
+
+def test_password_rules_dsm6_details():
+    """Forme réelle renvoyée par DSM 6.2.4 (DS411, 21/12/2026)."""
+    snap = clone()
+    snap["dsm_info"]["version_string"] = "DSM 6.2.4-25556 Update 8"
+    snap["security"]["password_policy"] = {
+        "enable_reset_passwd_by_email": False, "password_must_change": False,
+        "strong_password": {"exclude_username": True, "history_num": 0,
+                            "included_numeric_char": True, "included_special_char": False,
+                            "min_length": 8, "min_length_enable": True, "mixed_case": True}}
+    f = by_id(run_audit(snap))["password_rules"]
+    assert f.status == "ok"
+    assert f.detail == ("Règles en place : 8 caractères minimum, majuscules et minuscules, chiffres, "
+                        "sans le nom ni la description du compte. Non exigé : caractères spéciaux.")
+    assert f.where.endswith("Utilisateur → Avancé → Configuration du mot de passe")
+
+    rules = snap["security"]["password_policy"]["strong_password"]
+    rules.update(min_length_enable=False, history_num=3, included_special_char=True)
+    f = by_id(run_audit(snap))["password_rules"]
+    assert f.status == "warn"  # sans longueur minimale imposée
+    assert "différent des 3 derniers" in f.detail
+    assert "Non exigé : longueur minimale." in f.detail
+
+
+def test_no_unverified_menu_path_left():
+    from relaxnas.audit import MENU_PATHS
+
+    assert not [k for k, paths in MENU_PATHS.items() if any(p.endswith("*") for p in paths)]

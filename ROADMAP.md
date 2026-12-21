@@ -10,13 +10,11 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 29 points, infobulles et page d'aide. RelaxNAS ne modifie encore rien sur les NAS.
 
 - DSM 7 (DS415+, 7.1.1) : 29 points sur 29 lus et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un.
-- DSM 6 (DS411, 6.2.4) : 22 points validés le 14/12 ; les 7 points ajoutés le 19/12 restent à essayer.
+- DSM 6 (DS411, 6.2.4) : 29 points sur 29 lus le 21/12/2026 et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un ; rapport PDF et adresse « IP:5001 » essayés sous Windows 11.
 - Windows 11 et Linux Mint : vérifiés à la main ; Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
 
-**À faire au travail, sur le DS411 (DSM 6)**
-1. Lancer `--bilan` avec la dernière version de `main` : les 7 nouveaux points doivent être lus, ou « non vérifié » (jamais un faux « conforme »).
-2. Vérifier dans DSM 6 les chemins marqués « * » dans `audit.py` (MENU_PATHS).
-3. Essayer la nouvelle interface (aide, mots simples, onglets) sous Windows 11 : elle n'a été vue que sous Linux Mint.
+**Reste à faire sur le DS411 (DSM 6)**
+1. Essayer la nouvelle interface (aide, mots simples, onglets, bouton du rapport) sous Windows 11 : elle n'a été vue que sous Linux Mint.
 
 **À savoir sur le DS415+** : le 19/12, l'assistant « Configurer le routeur » a été ouvert pour vérifier un chemin. Il a mémorisé la Freebox (aucune règle créée, aucun port ouvert). Le bilan affiche donc « Une box est configurée dans DSM ». C'est sans danger, à effacer si on veut repartir d'un NAS vierge.
 
@@ -97,9 +95,12 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Compléments validés sur le DS415+ (DSM 7.1.1) le 19/12/2026 : 26 points sur 26 lus ; droit de changer son mot de passe et date du certificat vérifiés dans DSM
 - [x] Chemins vérifiés : blocage automatique (DSM 6 et 7), protection DoS, pare-feu, SMB (DSM 7), certificat, droit de changer son mot de passe (DSM 7)
 - [x] Chemins de menus DSM 7 vérifiés un par un sur le DS415+ (19/12/2026) ; le bilan affiche le chemin propre à la version de DSM
-- [ ] Vérifier les chemins DSM 6 restants sur le DS411 (marqués « * » dans `audit.py`)
+- [x] Chemins de menus DSM 6 vérifiés un par un sur le DS411 (21/12/2026)
 - [x] Protection du compte, SNMP, adresse IPv6 publique (validés sur DS415+ : 29 points sur 29)
-- [ ] Les 7 points ajoutés le 19/12 : essai sur DSM 6 (DS411)
+- [x] Les 7 points ajoutés le 19/12 : lus sur DSM 6 (DS411, 21/12/2026)
+- [x] Règles de mots de passe détaillées : caractères spéciaux, exclusion du nom et de la description, historique, et ce qui n'est pas exigé
+- [ ] Signaler une mise à jour de DSM disponible (ex. DS411 : 6.2.4 Update 9 proposée le 21/12/2026), en lisant ce que DSM renvoie vraiment
+- [ ] Lire « Exclure un mot de passe faible » (case présente dans DSM 6, absente de la réponse lue le 21/12/2026)
 - [ ] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box, que RelaxNAS ne peut pas lire)
 
 - [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
@@ -163,7 +164,8 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Adresse IP fixe : avec avertissement et confirmation renforcée (risque de perdre la connexion au NAS)
 - [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
 - [x] Lecture des dossiers personnels sur DSM 7 (SYNO.Core.User.Home)
-- [ ] Lecture de Rsync, et des dossiers personnels sur DSM 6
+- [x] Lecture des dossiers personnels sur DSM 6 (vérifiée sur le DS411, 21/12/2026)
+- [ ] Lecture de Rsync sur DSM 6
 
 ## v0.6 : profils
 
