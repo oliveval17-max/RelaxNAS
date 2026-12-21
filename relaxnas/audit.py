@@ -106,26 +106,25 @@ def as_int(value: Any) -> int | None:
 
 # ------------------------------------------------------------- chemins dans DSM
 
-# (DSM 6, DSM 7) pour chaque point. Les chemins DSM 7 ont été vérifiés un par un
-# sur le DS415+ (DSM 7.1.1) le 19/12/2026 ; les chemins DSM 6 marqués « * » restent
-# à vérifier sur le DS411.
+# (DSM 6, DSM 7) pour chaque point, vérifiés un par un dans l'interface : DSM 7 sur le
+# DS415+ (DSM 7.1.1) le 19/12/2026, DSM 6 sur le DS411 (DSM 6.2.4) le 21/12/2026.
 P = "Panneau de configuration → "
 MENU_PATHS: dict[str, tuple[str, str]] = {
-    "account_admin": (P + "Utilisateur → sélectionner « admin » → Modifier → « Désactiver ce compte » *",
+    "account_admin": (P + "Utilisateur → sélectionner « admin » → Modifier → « Désactiver ce compte »",
                       P + "Utilisateur et groupe → Utilisateur → sélectionner « admin » → Modifier → « Désactiver ce compte »"),
-    "account_guest": (P + "Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte » *",
+    "account_guest": (P + "Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte »",
                       P + "Utilisateur et groupe → Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte »"),
-    "admin_count": (P + "Groupe → administrators → Modifier → Membres *",
+    "admin_count": (P + "Groupe → administrators → « Modifier les membres »",
                     P + "Utilisateur et groupe → Groupe → administrators → Modifier → Membres"),
-    "2fa": (P + "Utilisateur → Avancé → Vérification en 2 étapes *",
+    "2fa": (P + "Utilisateur → Avancé → Vérification en 2 étapes",
             P + "Sécurité → Compte → Authentification à 2 facteurs"),
-    "account_protection": (P + "Sécurité → Compte → Protection du compte *",
+    "account_protection": (P + "Sécurité → Compte → Protection du compte",
                            P + "Sécurité → Compte → Protection du compte"),
-    "password_rules": (P + "Utilisateur → Avancé → Paramètres du mot de passe *",
+    "password_rules": (P + "Utilisateur → Avancé → Configuration du mot de passe",
                        P + "Utilisateur et groupe → Avancé → Configuration du mot de passe"),
-    "password_expiry": (P + "Utilisateur → Avancé → Expiration du mot de passe *",
+    "password_expiry": (P + "Utilisateur → Avancé → Expiration du mot de passe",
                         P + "Utilisateur et groupe → Avancé → Expiration du mot de passe"),
-    "password_change_right": (P + "Utilisateur → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte » *",
+    "password_change_right": (P + "Utilisateur → sélectionner le compte → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte »",
                               P + "Utilisateur et groupe → Utilisateur → Modifier → « Ne pas autoriser l'utilisateur à changer le mot de passe du compte »"),
     "certificate": (P + "Sécurité → Certificat", P + "Sécurité → Certificat"),
     "https_redirect": (P + "Réseau → Paramètres DSM → « Rediriger automatiquement les connexions HTTP vers HTTPS »",
@@ -133,11 +132,11 @@ MENU_PATHS: dict[str, tuple[str, str]] = {
     "ports": (P + "Réseau → Paramètres DSM", P + "Portail de connexion → DSM → Services Web"),
     "autoblock": (P + "Sécurité → Compte → Blocage auto", P + "Sécurité → Protection → Blocage auto"),
     "firewall": (P + "Sécurité → Pare-feu", P + "Sécurité → Pare-feu"),
-    "dos": (P + "Sécurité → Protection → Protection DoS *", P + "Sécurité → Protection → Protection DoS"),
+    "dos": (P + "Sécurité → Protection → Protection DoS", P + "Sécurité → Protection → Protection DoS"),
     "ssh": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
     "telnet": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
     "snmp": (P + "Terminal & SNMP → SNMP", P + "Terminal & SNMP → SNMP"),
-    "ftp": (P + "Services de fichiers → FTP *", P + "Services de fichiers → FTP → FTP / FTPS"),
+    "ftp": (P + "Services de fichiers → FTP → FTP / FTPS", P + "Services de fichiers → FTP → FTP / FTPS"),
     "smb1": (P + "Services de fichiers → SMB/AFP/NFS → SMB → Paramètres avancés → Protocole SMB minimum",
              P + "Services de fichiers → SMB → Paramètres avancés → Général → Protocole SMB minimum"),
     "quickconnect": (P + "Accès externe → QuickConnect", P + "Accès externe → QuickConnect"),
@@ -145,13 +144,13 @@ MENU_PATHS: dict[str, tuple[str, str]] = {
              P + "Accès externe → Configuration du routeur (ne pas lancer l'assistant « Configurer le routeur » sans raison : il peut ouvrir des ports sur la box)"),
     "dsm_version": (P + "Mise à jour et restauration → Mise à jour du DSM",
                     P + "Mise à jour et restauration → Mise à jour du DSM"),
-    "auto_update": (P + "Mise à jour et restauration → Mise à jour du DSM → Paramètres de mise à jour *",
+    "auto_update": (P + "Mise à jour et restauration → Mise à jour du DSM → Options de mise à jour",
                     P + "Mise à jour et restauration → Mise à jour du DSM → Options de mise à jour"),
     "identity": (P + "Réseau → Général", P + "Réseau → Général"),
     "ip": (P + "Réseau → Interface réseau → LAN → Modifier", P + "Réseau → Interface réseau → LAN 1 → Modifier"),
     "ipv6": ("Interface de la box (pare-feu IPv6) ou " + P + "Sécurité → Pare-feu",
              "Interface de la box (pare-feu IPv6) ou " + P + "Sécurité → Pare-feu"),
-    "ntp": (P + "Options régionales → Heure *", P + "Options régionales → Temps → Paramètres de l'heure"),
+    "ntp": (P + "Options régionales → Temps → Paramètres de l'heure", P + "Options régionales → Temps → Paramètres de l'heure"),
 }
 
 
@@ -270,7 +269,8 @@ def check_2fa(snapshot: dict) -> Finding:
 
 def check_password_policy(snapshot: dict) -> Finding:
     help_text = ("Des règles de mot de passe obligent chacun à choisir un mot de passe "
-                 "difficile à deviner : assez long, avec majuscules, minuscules et chiffres.")
+                 "difficile à deviner : assez long, avec majuscules, minuscules et chiffres. "
+                 "Elles s'appliquent à tous les comptes, administrateurs compris.")
     where = "Panneau de configuration → Sécurité → Compte → Règles de mots de passe"
     data = (snapshot.get("security") or {}).get("password_policy")
     if data is None:
@@ -278,6 +278,12 @@ def check_password_policy(snapshot: dict) -> Finding:
                        "Réglage non lu sur ce NAS.", help=help_text, where=where)
     enabled = as_bool(find(data, "strong_password_enable", "enable_strong_password", "enable"))
     min_len = as_int(find(data, "min_length", "min_len", "minlength"))
+    # DSM 6.2.4 : la longueur minimale a sa propre case (min_length_enable).
+    if as_bool(find(data, "min_length_enable")) is False:
+        min_len = 0
+    special = as_bool(find(data, "included_special_char", "special_char"))
+    no_name = as_bool(find(data, "exclude_username"))
+    history = as_int(find(data, "history_num", "password_history"))
     mixed = as_bool(find(data, "mixed_case", "upper_lower_case"))
     digits = as_bool(find(data, "included_numeric_char", "numeric_char", "include_number"))
     if enabled is False:
@@ -288,14 +294,24 @@ def check_password_policy(snapshot: dict) -> Finding:
     if min_len is None and mixed is None and digits is None:
         return Finding("password_rules", "passwords", "Règles de mots de passe", "unknown",
                        "Les règles n'ont pas pu être interprétées.", help=help_text, where=where)
-    parts = []
-    if min_len is not None:
+    parts, missing = [], []
+    if min_len:
         parts.append(f"{min_len} caractères minimum")
-    if mixed:
-        parts.append("majuscules et minuscules")
-    if digits:
-        parts.append("chiffres")
+    elif min_len == 0:
+        missing.append("longueur minimale")
+    for value, label in ((mixed, "majuscules et minuscules"), (digits, "chiffres"),
+                         (special, "caractères spéciaux")):
+        if value:
+            parts.append(label)
+        elif value is False:
+            missing.append(label)
+    if no_name:
+        parts.append("sans le nom ni la description du compte")
+    if history:
+        parts.append(f"différent des {history} derniers" if history > 1 else "différent du précédent")
     detail = "Règles en place : " + (", ".join(parts) if parts else "aucune exigence précise") + "."
+    if missing:
+        detail += " Non exigé : " + ", ".join(missing) + "."
     good = (min_len or 0) >= 8 and bool(mixed) and bool(digits)
     return Finding("password_rules", "passwords", "Règles de mots de passe",
                    "ok" if good else "warn", detail,

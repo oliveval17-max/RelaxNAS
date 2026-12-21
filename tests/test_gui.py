@@ -228,3 +228,16 @@ def test_gui_unexpected_error_unlocks_the_window(root, monkeypatch):
     root.update()
     assert "Erreur inattendue" in app.lbl_status.cget("text")
     assert app.btn_connect.cget("state") == "normal"
+
+
+def test_gui_opens_first_active_account_and_names_the_real_button(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(SNAPSHOT)  # « admin », désactivé, est le premier de la liste
+    assert app.selected == "pierre"
+    app._on_kind("Groupes")
+    assert app.selected == "users"
+    import relaxnas.gui as gui
+    source = open(gui.__file__, encoding="utf-8").read()
+    assert "Voir le plan" not in source
