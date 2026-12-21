@@ -19,7 +19,7 @@ inventaire, interface graphique, assistant de connexion, bilan de sécurité de
 
 **Prochaines étapes, dans l'ordre**
 1. Rapport imprimable (PDF) : développé, à essayer sur le DS411 et le DS415+.
-2. v0.3 : écrire les droits des dossiers. Requêtes DSM 6 relevées le 21/12/2026 (DS411) ; reste DSM 7 (DS415+). Dossier `RelaxTest` et compte `relaxtest` créés sur le DS411 pour les essais.
+2. v0.3 : écrire les droits des dossiers. Requêtes relevées sur DSM 6 (DS411) et premier essai d'écriture réussi sur DSM 7 (DS415+), le 21/12/2026. Reste : le même essai sur le DS411, puis le bouton « Appliquer ». Dossier `RelaxTest` et compte `relaxtest` créés sur les deux NAS.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
 - Ne jamais deviner un champ DSM : lire ce que le NAS renvoie vraiment, puis vérifier dans l'interface DSM. Exemples piégeux : `smb_min_protocol` 1 = SMB2 ; `enable_ntp` vaut « ntp » ; l'IPv6 n'est pas dans la liste des interfaces sur DSM 7.
@@ -121,9 +121,10 @@ Aucune écriture, seulement de la lecture et des recommandations.
 ## v0.3 : écrire en sécurité (droits des dossiers)
 
 - [x] Capturer les vraies requêtes de DSM lors d'un changement de droit : **DSM 6 relevé** sur le DS411 le 21/12/2026 (voir `docs/requetes-dsm.md`)
-- [ ] Même relevé sur DSM 7 (DS415+) : essai `--essai-ecriture` (compte `relaxtest`, dossier `RelaxTest`)
-- [ ] Relever la requête qui retire un droit (aucune case cochée)
-- [ ] Vérifier qu'un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré que l'interface ajoute (sur RelaxTest uniquement)
+- [x] DSM 7 (DS415+, 7.1.1) : essai `--essai-ecriture` réussi le 21/12/2026, 4 droits sur 4 relus, droit de départ remis
+- [ ] Même essai sur DSM 6 (DS411, 6.2.4)
+- [x] Retirer un droit : trois valeurs à false, vérifié par l'essai sur DSM 7
+- [x] Un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré de l'interface (vérifié sur DSM 7)
 - [x] Lecture : « Pas d'accès » (refus) et « Personnalisé » distingués de l'absence de droit ; cases verrouillées dans l'interface
 - Décision : « Personnalisé » (droits fins) n'est jamais modifié par RelaxNAS, seulement affiché
 - [ ] Mode écriture explicite ; la lecture seule reste le mode par défaut
