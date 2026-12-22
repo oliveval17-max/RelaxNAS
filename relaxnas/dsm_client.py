@@ -22,6 +22,11 @@ COMPOUND_API = "SYNO.Entry.Request"
 
 READ_METHODS = frozenset({"list", "get", "getinfo", "query", "load", "load_info", "list_share"})
 AUTH_METHODS = frozenset({"login", "logout"})
+# Lectures qui ne portent pas un nom de méthode habituel : vérifier qu'une mise à jour de
+# DSM existe ne modifie rien (relevé par le diagnostic, v0.3).
+READ_ONLY_EXTRA = frozenset({("SYNO.Core.Upgrade.Server", "check"),
+                             ("SYNO.Core.Upgrade.Server", "status"),
+                             ("SYNO.Core.Upgrade", "status")})
 TRANSPORTS = ("get", "post", "json", "compound")
 
 # DSM 6 sert ces API sur leurs propres CGI ; DSM 7 accepte aussi entry.cgi.
@@ -71,6 +76,8 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
     if api == AUTH_API and method in AUTH_METHODS:
         return
     if allow_write and is_allowed_write(api, method, params or {}):
+        return
+    if (api, method) in READ_ONLY_EXTRA:
         return
     if method not in READ_METHODS:
         raise ReadOnlyViolation(

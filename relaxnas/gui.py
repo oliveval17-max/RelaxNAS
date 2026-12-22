@@ -21,6 +21,7 @@ from typing import Any
 
 import customtkinter as ctk
 
+from . import verified
 from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from .apply import Change, apply_changes, changes_from, line, refusal, rollback_of, save_journal
@@ -47,7 +48,8 @@ DANGER = "#ff6b6b"
 
 WARN = "#ffb36b"
 INFO_BLUE = "#8fb4ff"
-STATUS_COLORS = {"risk": DANGER, "warn": WARN, "ok": OK_GREEN, "info": INFO_BLUE, "unknown": FG_MUTED}
+STATUS_COLORS = {"risk": DANGER, "warn": WARN, "ok": OK_GREEN, "verified": OK_GREEN, "info": INFO_BLUE,
+                 "unknown": FG_MUTED}
 
 STATUS_PLURALS = {
     "risk": ("risqué", "risqués"),
@@ -55,6 +57,7 @@ STATUS_PLURALS = {
     "ok": ("conforme", "conformes"),
     "info": ("information", "informations"),
     "unknown": ("non vérifié", "non vérifiés"),
+    "verified": ("vérifié par toi", "vérifiés par toi"),
 }
 
 RADIUS = 14
@@ -517,7 +520,7 @@ class RelaxNasApp:
             or sorted({n for m in self.current["groups"].values() for n in m}),
         }
         self.shares = [s for s in (snapshot.get("shares", {}) or {}).get("shares", []) if s.get("name")]
-        self.findings = run_audit(snapshot)
+        self.findings = verified.apply(snapshot, run_audit(snapshot))
         self.kind = "users"
         self._screen_matrix()
 
@@ -749,8 +752,11 @@ class RelaxNasApp:
             "ok": "Points déjà bien réglés.",
             "info": "Simples informations, sans reproche (par exemple la 2FA, qui reste un choix).",
             "unknown": "Réglages que ce NAS n'a pas permis de lire.",
+            "verified": "Points que tu as vérifiés toi-même, là où RelaxNAS ne peut pas lire.",
         }
-        for status in ("risk", "warn", "ok", "info", "unknown"):
+        for status in ("risk", "warn", "ok", "verified", "info", "unknown"):
+            if status == "verified" and not counts[status]:
+                continue
             chip = ctk.CTkFrame(chips, fg_color=FIELD_BG, corner_radius=16)
             chip.pack(side="left", padx=(0, 8))
             tip(self._label(chip, f"{counts[status]}", font=self.f_bold,
@@ -784,7 +790,7 @@ class RelaxNasApp:
         row.pack(fill="x", padx=6, pady=3)
         row.grid_columnconfigure(1, weight=1)
         bar = ctk.CTkFrame(row, fg_color=color, width=4, height=8, corner_radius=2)
-        bar.grid(row=0, column=0, rowspan=3, sticky="ns", padx=(8, 10), pady=10)
+        bar.grid(row=0, column=0, rowspan=4, sticky="ns", padx=(8, 10), pady=10)
         line = ctk.CTkFrame(row, fg_color="transparent")
         line.grid(row=0, column=1, sticky="ew", pady=(8, 0))
         self._label(line, finding.title, font=self.f_bold).pack(side="left")
@@ -801,6 +807,29 @@ class RelaxNasApp:
         if finding.advice:
             self._label(row, f"→ {finding.advice}", font=self.f_small, color=FG, wraplength=640,
                         justify="left").grid(row=2, column=1, columnspan=2, sticky="w", pady=(2, 8))
+        if finding.status in verified.CAN_VERIFY or finding.status == "verified":
+            done = finding.status == "verified"
+            day = "/".join(reversed(finding.verified_on.split("-"))) if done else ""
+            text = "Annuler" if done else "Je l'ai vérifié"
+            btn = self._secondary(row, text, lambda f=finding: self._toggle_verified(f),
+                                  width=130, height=28)
+            btn.grid(row=3, column=1, sticky="w", pady=(0, 8))
+            tip(btn, f"Vérifié par toi le {day}. Annuler : le point redevient à vérifier." if done else
+                "À utiliser quand RelaxNAS ne peut pas lire ce réglage (par exemple celui de la box) "
+                "et que tu l'as vérifié toi-même. Gardé sur cet ordinateur ; si la situation change "
+                "sur le NAS, le point redevient à vérifier.")
+
+    def _toggle_verified(self, finding) -> None:
+        try:
+            if finding.status == "verified":
+                verified.unmark(self.snapshot, finding.id)
+            else:
+                verified.mark(self.snapshot, finding)
+        except OSError:
+            messagebox.showerror("Non enregistré", "Impossible d'enregistrer la vérification sur cet ordinateur.")
+            return
+        self.findings = verified.apply(self.snapshot, run_audit(self.snapshot))
+        self._screen_matrix()
 
     def _change_nas(self) -> None:
         """Écran de connexion pré-rempli ; le NAS lu reste en mémoire (bouton retour)."""

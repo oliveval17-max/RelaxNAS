@@ -354,3 +354,18 @@ def test_gui_links_between_the_two_doors(root):
     app._select("Olivier", "users")  # clic sur le nom de la personne
     assert app.mode == "person" and app.selected == "Olivier"
     assert app.lbl_title.cget("text") == "Ce que peut ouvrir Olivier"
+
+
+def test_gui_verified_by_me(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(SNAPSHOT)
+    target = next((f for f in app.findings if f.status in ("warn", "unknown")), None)
+    if target is None:
+        pytest.skip("aucun point à vérifier dans ces données")
+    app._on_view("Bilan de sécurité")
+    app._toggle_verified(target)
+    assert next(f for f in app.findings if f.id == target.id).status == "verified"
+    app._toggle_verified(next(f for f in app.findings if f.id == target.id))
+    assert next(f for f in app.findings if f.id == target.id).status == target.status
