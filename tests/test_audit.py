@@ -13,7 +13,8 @@ BASE = {
         {"name": "guest", "expired": "now"},
         {"name": "alice", "expired": "normal"},
     ]},
-    "services": {"smb": {"enable_samba": True, "smb_min_protocol": 2}, "ftp": {"enable_ftp": False}},
+    "services": {"smb": {"enable_samba": True, "smb_min_protocol": 2}, "ftp": {"enable_ftp": False},
+                 "rsync": {"enable": False}},
     "terminal": {"enable_ssh": False, "enable_telnet": False},
     "autoblock": {"enable": True},
     "security": {
@@ -362,3 +363,18 @@ def test_auto_update_never_trusts_upgrade_type_alone():
     assert by_id(run_audit(snap))["auto_update"].status == "unknown"
     snap["security"]["upgrade"] = {"autoupdate_enable": True, "autoupdate_type": "notify", "upgrade_type": "hotfix"}
     assert by_id(run_audit(snap))["auto_update"].status == "warn"
+
+
+@pytest.mark.parametrize("rsync, status", [
+    ({"enable": False, "enable_custom_config": False, "enable_rsync_account": False,
+      "rsync_sshd_port": "22"}, "ok"),  # DSM 6.2.4, SYNO.Backup.Service.NetworkBackup (DS411, 22/12/2026)
+    ({"enable": True}, "info"),
+    (None, "unknown"),
+])
+def test_rsync(rsync, status):
+    snap = clone()
+    if rsync is None:
+        snap["services"].pop("rsync", None)
+    else:
+        snap["services"]["rsync"] = rsync
+    assert by_id(run_audit(snap))["rsync"].status == status

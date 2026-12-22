@@ -27,6 +27,7 @@ API_NAMES = [
     "SYNO.Core.FileServ.FTP",
     "SYNO.Core.FileServ.NFS",
     "SYNO.Core.FileServ.Rsync",
+    "SYNO.Backup.Service.NetworkBackup",
     "SYNO.Core.FileServ.Home",
     "SYNO.Core.User.Home",
     "SYNO.Core.Network.IPv6",
@@ -430,7 +431,9 @@ class Inventory:
             ("SYNO.Core.FileServ.AFP", "afp"),
             ("SYNO.Core.FileServ.FTP", "ftp"),
             ("SYNO.Core.FileServ.NFS", "nfs"),
-            ("SYNO.Core.FileServ.Rsync", "rsync"),
+            # DSM 6 : le service rsync est sous SYNO.Backup.Service.NetworkBackup
+            # (relevé sur le DS411 le 22/12/2026 : {"enable": false, "enable_rsync_account": false}).
+            (("SYNO.Core.FileServ.Rsync", "SYNO.Backup.Service.NetworkBackup"), "rsync"),
             # DSM 7 : le service « dossiers personnels » est sous SYNO.Core.User.Home.
             (("SYNO.Core.FileServ.Home", "SYNO.Core.User.Home"), "user_home"),
         ]:

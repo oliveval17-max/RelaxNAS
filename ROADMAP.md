@@ -101,7 +101,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Signaler une mise à jour de DSM disponible : SYNO.Core.Upgrade.Server « check » (relevé sur le DS411 le 22/12/2026 : {"update": {"available": false}})
 - [x] Faux « conforme » corrigé (22/12/2026) : « Mises à jour automatiques » se fie seulement à autoupdate_type ; sur le DS411, DSM affiche « M'avertir et me laisser décider » (notify) alors que l'ancienne lecture indiquait « Activées »
 - [ ] Mises à jour : vérifier sur le DS415+ (DSM 7) avec `--diagnostic`
-- [ ] Lire « Exclure un mot de passe faible » (case présente dans DSM 6, absente de la réponse lue le 21/12/2026)
+- [ ] Lire « Exclure un mot de passe faible » : absente de toutes les API « Password » de DSM 6.2.4 (diagnostic du 22/12/2026) ; à chercher sur DSM 7 (DS415+)
 - [x] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box) : bouton « Je l'ai vérifié » sur les points à améliorer ou non vérifiés, gardé sur l'ordinateur pour ce NAS, annulé si la situation change ; jamais pour un point risqué
 - [ ] `--diagnostic` (lecture seule) à lancer sur le DS411 et le DS415+ : réponses brutes pour la mise à jour de DSM, « Exclure un mot de passe faible » et Rsync
 
@@ -184,7 +184,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Bouton « Appliquer les recommandations du bilan » (avec plan et confirmation)
 - [x] Lecture des dossiers personnels sur DSM 7 (SYNO.Core.User.Home)
 - [x] Lecture des dossiers personnels sur DSM 6 (vérifiée sur le DS411, 21/12/2026)
-- [ ] Lecture de Rsync sur DSM 6
+- [x] Lecture de Rsync sur DSM 6 : SYNO.Backup.Service.NetworkBackup (relevé sur le DS411 le 22/12/2026) ; nouveau point du bilan « Service rsync »
 
 ## v0.6 : profils
 
