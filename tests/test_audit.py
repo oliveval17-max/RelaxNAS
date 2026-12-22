@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from relaxnas.audit import count_by_status, find, format_report, run_audit
 
 BASE = {
@@ -20,6 +22,7 @@ BASE = {
         "dos": {"enable_dos": True},
         "quickconnect": {"enabled": False},
         "upgrade": {"autoupdate_type": "hotfix"},
+        "update_available": {"update": {"available": False}},
         "password_policy": {"strong_password_enable": True, "min_length": 10,
                             "mixed_case": True, "included_numeric_char": True},
         "otp_policy": {"otp_enforce_option": "admin"},
@@ -154,7 +157,8 @@ def test_cli_depuis_snapshot(tmp_path, capsys):
 DS411 = {
     "autoblock": {"attempts": 10, "enable": False, "expire_day": 0, "within_mins": 5},
     "smb": {"enable_samba": True, "smb_max_protocol": 3, "smb_min_protocol": 1, "workgroup": "WORKGROUP"},
-    "upgrade": {"auto_download": True, "upgrade_type": "hotfix"},
+    # 22/12/2026 : v3 relue, DSM affiche « M'avertir et me laisser décider »
+    "upgrade": {"autoupdate_type": "notify", "smart_nano_enabled": True},
     "ntp": {"date": "2026/12/14", "enable_ntp": "ntp", "server": "time.google.com"},
 }
 
@@ -168,7 +172,7 @@ def test_real_ds411_values():
     f = by_id(run_audit(snap))
     assert f["autoblock"].status == "risk"           # case décochée dans DSM
     assert f["smb1"].status == "ok"                  # DSM affiche « SMB2 » pour 1
-    assert f["auto_update"].status == "ok"           # correctifs importants automatiques
+    assert f["auto_update"].status == "warn"         # DSM prévient seulement (vu dans DSM)
     assert f["ntp"].status == "ok"
     assert "time.google.com" in f["ntp"].detail
 
@@ -183,7 +187,7 @@ def test_smb_numeric_codes():
 def test_manual_time_and_no_auto_update():
     snap = clone()
     snap["security"]["ntp"] = {"enable_ntp": "manual"}
-    snap["security"]["upgrade"] = {"upgrade_type": "none"}
+    snap["security"]["upgrade"] = {"autoupdate_type": "none"}
     f = by_id(run_audit(snap))
     assert f["ntp"].status == "warn"
     assert f["auto_update"].status == "warn"
@@ -331,3 +335,30 @@ def test_no_unverified_menu_path_left():
     from relaxnas.audit import MENU_PATHS
 
     assert not [k for k, paths in MENU_PATHS.items() if any(p.endswith("*") for p in paths)]
+
+
+@pytest.mark.parametrize("answer, status", [
+    ({"update": {"available": False}}, "ok"),       # DSM 6.2.4, v2 (relevé le 22/12/2026)
+    ({"available": False}, "ok"),                   # DSM 6.2.4, v1
+    ({"update": {"available": True, "version": "DSM 6.2.4-25556 Update 10"}}, "warn"),
+    (None, "unknown"),
+])
+def test_update_available(answer, status):
+    snap = clone()
+    if answer is None:
+        snap["security"].pop("update_available", None)
+    else:
+        snap["security"]["update_available"] = answer
+    f = by_id(run_audit(snap))["update_available"]
+    assert f.status == status
+    if status == "warn":
+        assert "Update 10" in f.detail
+
+
+def test_auto_update_never_trusts_upgrade_type_alone():
+    """Faux « conforme » du 21/12/2026 : v1 renvoyait upgrade_type "hotfix" pour « M'avertir »."""
+    snap = clone()
+    snap["security"]["upgrade"] = {"auto_download": True, "upgrade_type": "hotfix"}
+    assert by_id(run_audit(snap))["auto_update"].status == "unknown"
+    snap["security"]["upgrade"] = {"autoupdate_enable": True, "autoupdate_type": "notify", "upgrade_type": "hotfix"}
+    assert by_id(run_audit(snap))["auto_update"].status == "warn"

@@ -46,6 +46,7 @@ SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
     ("firewall", "SYNO.Core.Security.Firewall", "get", {}),
     ("quickconnect", "SYNO.Core.QuickConnect", "get", {}),
     ("upgrade", "SYNO.Core.Upgrade.Setting", "get", {}),
+    ("update_available", "SYNO.Core.Upgrade.Server", "check", {}),
     ("network", "SYNO.Core.Network", "get", {}),
     ("interfaces", "SYNO.Core.Network.Interface", "list", {}),
     ("dos", "SYNO.Core.Security.DoS", "get", {}),
@@ -67,6 +68,9 @@ SECURITY_READS: list[tuple[str, str, str, dict[str, Any]]] = [
 API_NAMES += [api for _key, api, _method, _params in SECURITY_READS if api not in API_NAMES]
 
 PREFERRED_VERSIONS = {
+    # v1 ne dit pas si l'installation est automatique : seul autoupdate_type (v2, v3) le dit
+    # (DS411, DSM 6.2.4, 22/12/2026 : « M'avertir… » = autoupdate_type "notify").
+    "SYNO.Core.Upgrade.Setting": 3,
     "SYNO.Core.User": 5,
     "SYNO.Core.Group": 3,
     "SYNO.Core.Share": 1,

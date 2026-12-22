@@ -98,7 +98,9 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Protection du compte, SNMP, adresse IPv6 publique (validés sur DS415+ : 29 points sur 29)
 - [x] Les 7 points ajoutés le 19/12 : lus sur DSM 6 (DS411, 21/12/2026)
 - [x] Règles de mots de passe détaillées : caractères spéciaux, exclusion du nom et de la description, historique, et ce qui n'est pas exigé
-- [ ] Signaler une mise à jour de DSM disponible (ex. DS411 : 6.2.4 Update 9 proposée le 21/12/2026), en lisant ce que DSM renvoie vraiment
+- [x] Signaler une mise à jour de DSM disponible : SYNO.Core.Upgrade.Server « check » (relevé sur le DS411 le 22/12/2026 : {"update": {"available": false}})
+- [x] Faux « conforme » corrigé (22/12/2026) : « Mises à jour automatiques » se fie seulement à autoupdate_type ; sur le DS411, DSM affiche « M'avertir et me laisser décider » (notify) alors que l'ancienne lecture indiquait « Activées »
+- [ ] Mises à jour : vérifier sur le DS415+ (DSM 7) avec `--diagnostic`
 - [ ] Lire « Exclure un mot de passe faible » (case présente dans DSM 6, absente de la réponse lue le 21/12/2026)
 - [x] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box) : bouton « Je l'ai vérifié » sur les points à améliorer ou non vérifiés, gardé sur l'ordinateur pour ce NAS, annulé si la situation change ; jamais pour un point risqué
 - [ ] `--diagnostic` (lecture seule) à lancer sur le DS411 et le DS415+ : réponses brutes pour la mise à jour de DSM, « Exclure un mot de passe faible » et Rsync

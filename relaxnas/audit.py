@@ -146,6 +146,8 @@ MENU_PATHS: dict[str, tuple[str, str]] = {
              P + "Accès externe → Configuration du routeur (ne pas lancer l'assistant « Configurer le routeur » sans raison : il peut ouvrir des ports sur la box)"),
     "dsm_version": (P + "Mise à jour et restauration → Mise à jour du DSM",
                     P + "Mise à jour et restauration → Mise à jour du DSM"),
+    "update_available": (P + "Mise à jour et restauration → Mise à jour du DSM",
+                         P + "Mise à jour et restauration → Mise à jour du DSM"),
     "auto_update": (P + "Mise à jour et restauration → Mise à jour du DSM → Options de mise à jour",
                     P + "Mise à jour et restauration → Mise à jour du DSM → Options de mise à jour"),
     "identity": (P + "Réseau → Général", P + "Réseau → Général"),
@@ -708,31 +710,57 @@ def check_updates(snapshot: dict) -> list[Finding]:
     findings = [Finding("dsm_version", "updates", "Version de DSM", "info",
                         f"Version installée : {version}.", help=version_help,
                         where="Panneau de configuration → Mise à jour et restauration")]
+    findings.append(_update_available(snapshot))
     data = (snapshot.get("security") or {}).get("upgrade")
     auto_help = ("Les mises à jour automatiques installent les correctifs de sécurité sans qu'on y pense.")
     where = "Panneau de configuration → Mise à jour et restauration → Paramètres de mise à jour"
-    value = (find(data, "upgrade_type", "autoupdate_type", "auto_update_type", "autoupdate_enable", "auto_update")
-             if data is not None else _MISSING)
+    # Seul autoupdate_type dit si DSM installe lui-même (vérifié dans DSM 6.2.4 le 22/12/2026 :
+    # « M'avertir et me laisser décider » = "notify", alors que upgrade_type valait "hotfix"
+    # et autoupdate_enable true). upgrade_type et autoupdate_enable ne suffisent donc pas.
+    value = find(data, "autoupdate_type", "auto_update_type") if data is not None else _MISSING
     if value is _MISSING:
+        detail = ("Réglage non lu sur ce NAS." if data is None else
+                  "Réglage lu, mais incomplet : vérifie dans DSM si l'installation est automatique.")
         findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "unknown",
-                                "Réglage non lu sur ce NAS.", help=auto_help, where=where))
+                                detail, help=auto_help, where=where))
         return findings
-    enabled = as_bool(value)
-    # upgrade_type (DSM 6.2.4) : "hotfix" = correctifs importants installés automatiquement.
-    if isinstance(value, str) and value.lower() in ("hotfix", "security", "important", "all", "all_update", "auto"):
-        enabled = True
-    elif isinstance(value, str) and value.lower() in ("none", "notify", "manual", "download", "check"):
-        enabled = False
-    if enabled is None:
+    text = str(value).lower()
+    if text in ("hotfix", "security", "important", "all", "all_update", "auto", "install"):
+        findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "ok",
+                                "Activées : DSM installe lui-même les mises à jour.",
+                                help=auto_help, where=where))
+    elif text in ("notify", "none", "manual", "download", "check"):
+        findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "warn",
+                                "Désactivées : DSM prévient seulement, l'installation reste à faire."
+                                if text == "notify" else "Désactivées.",
+                                advice="Choisir « Installer automatiquement la nouvelle mise à jour ».",
+                                help=auto_help, where=where))
+    else:
         findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "unknown",
                                 "Réglage lu, mais sa valeur n'est pas reconnue.", help=auto_help, where=where))
-    else:
-        findings.append(Finding("auto_update", "updates", "Mises à jour automatiques",
-                                "ok" if enabled else "warn",
-                                "Activées." if enabled else "Désactivées.",
-                                advice="" if enabled else "Activer au moins les mises à jour de sécurité.",
-                                help=auto_help, where=where))
     return findings
+
+
+def _update_available(snapshot: dict) -> Finding:
+    """Mise à jour de DSM proposée par Synology (SYNO.Core.Upgrade.Server « check »).
+
+    Relevé sur DSM 6.2.4 : v1 {"available": false}, v2 {"update": {"available": false}}.
+    """
+    help_text = ("Synology publie des mises à jour qui corrigent des failles de sécurité. "
+                 "RelaxNAS demande au NAS s'il en a trouvé une.")
+    where = "Panneau de configuration → Mise à jour et restauration → Mise à jour du DSM"
+    data = (snapshot.get("security") or {}).get("update_available")
+    available = as_bool(find(data, "available", default=None)) if isinstance(data, dict) else None
+    if available is None:
+        return Finding("update_available", "updates", "Mise à jour disponible", "unknown",
+                       "Ce NAS n'a pas permis de vérifier.", help=help_text, where=where)
+    if not available:
+        return Finding("update_available", "updates", "Mise à jour disponible", "ok",
+                       "Aucune : DSM est à jour.", help=help_text, where=where)
+    version = find(data, "version", "update_version", "fullversion", "build", default=None)
+    detail = f"Une mise à jour est proposée{f' : {version}' if version else ''}."
+    return Finding("update_available", "updates", "Mise à jour disponible", "warn", detail,
+                   advice="L'installer, de préférence après une sauvegarde.", help=help_text, where=where)
 
 
 def check_storage(snapshot: dict) -> list[Finding]:

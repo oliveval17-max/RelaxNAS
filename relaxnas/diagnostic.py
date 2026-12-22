@@ -17,10 +17,13 @@ from typing import Any
 from .dsm_client import INFO_PATHS, DsmClient, DsmError
 
 # Mots qui désignent les API à relever dans le catalogue complet du NAS.
-TOPICS = ("Upgrade", "PasswordPolicy", "PasswordWeak", "Rsync")
-# (API, méthode, paramètres) : méthodes de lecture seulement.
+# 2e passage (22/12/2026) : « Exclure un mot de passe faible » est absent de
+# SYNO.Core.User.PasswordPolicy sur DSM 6.2.4, et le service rsync de DSM 6 n'est pas
+# sous SYNO.Core.FileServ : on élargit à toutes les API « Password » et de sauvegarde réseau.
+TOPICS = ("Upgrade.Server", "Upgrade.Setting", "Password", "Rsync", "NetworkBackup", "Backup.Service")
+# (méthode, paramètres) : méthodes de lecture seulement.
 CALLS = {
-    "Upgrade": [("get", {}), ("check", {}), ("status", {})],
+    "Upgrade.Server": [("check", {})],
     "default": [("get", {}), ("list", {})],
 }
 
@@ -34,7 +37,7 @@ def run(client: DsmClient, output: Path) -> Path:
     for api in wanted:
         info = catalog[api]
         low, high = int(info.get("minVersion", 1)), int(info.get("maxVersion", 1))
-        calls = CALLS["Upgrade"] if "Upgrade" in api else CALLS["default"]
+        calls = CALLS["Upgrade.Server"] if api == "SYNO.Core.Upgrade.Server" else CALLS["default"]
         for version in range(low, high + 1):
             for method, params in calls:
                 key = f"{api} {method} v{version}"
