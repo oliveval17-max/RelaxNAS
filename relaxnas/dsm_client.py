@@ -24,8 +24,8 @@ READ_METHODS = frozenset({"list", "get", "getinfo", "query", "load", "load_info"
 AUTH_METHODS = frozenset({"login", "logout"})
 # Lectures qui ne portent pas un nom de méthode habituel : vérifier qu'une mise à jour de
 # DSM existe ne modifie rien (relevé par le diagnostic, v0.3).
+# Réponse relevée sur DSM 6.2.4 : v1 {"available": false}, v2 {"update": {"available": false}}.
 READ_ONLY_EXTRA = frozenset({("SYNO.Core.Upgrade.Server", "check"),
-                             ("SYNO.Core.Upgrade.Server", "status"),
                              ("SYNO.Core.Upgrade", "status")})
 TRANSPORTS = ("get", "post", "json", "compound")
 
