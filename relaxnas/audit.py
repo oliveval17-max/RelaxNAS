@@ -295,6 +295,12 @@ def check_password_policy(snapshot: dict) -> Finding:
     special = as_bool(find(data, "included_special_char", "special_char"))
     no_name = as_bool(find(data, "exclude_username"))
     history = as_int(find(data, "history_num", "password_history"))
+    # DSM 7.1.1 (DS415+, 22/12/2026) : la case « Historique » est exclude_history ; history_num
+    # garde un nombre même case décochée. Champs absents tant que la page n'a pas été enregistrée.
+    history_on = as_bool(find(data, "exclude_history", default=None))
+    if history_on is False:
+        history = 0
+    common = as_bool(find(data, "exclude_common_password", default=None))
     mixed = as_bool(find(data, "mixed_case", "upper_lower_case"))
     digits = as_bool(find(data, "included_numeric_char", "numeric_char", "include_number"))
     if enabled is False:
@@ -311,7 +317,8 @@ def check_password_policy(snapshot: dict) -> Finding:
     elif min_len == 0:
         missing.append("longueur minimale")
     for value, label in ((mixed, "majuscules et minuscules"), (digits, "chiffres"),
-                         (special, "caractères spéciaux")):
+                         (special, "caractères spéciaux"),
+                         (common, "refus des mots de passe faibles")):
         if value:
             parts.append(label)
         elif value is False:
@@ -749,7 +756,12 @@ def check_updates(snapshot: dict) -> list[Finding]:
                                 detail, help=auto_help, where=where))
         return findings
     text = str(value).lower()
-    if text in ("hotfix", "security", "important", "all", "all_update", "auto", "install"):
+    if text == "hotfix-security":
+        # DSM 7.1.1 : « Installer automatiquement les mises à jour importantes… (recommandé) »
+        findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "ok",
+                                "Activées pour les mises à jour importantes (réglage recommandé).",
+                                help=auto_help, where=where))
+    elif text in ("hotfix", "security", "important", "all", "all_update", "auto", "install"):
         findings.append(Finding("auto_update", "updates", "Mises à jour automatiques", "ok",
                                 "Activées : DSM installe lui-même les mises à jour.",
                                 help=auto_help, where=where))

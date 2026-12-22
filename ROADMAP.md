@@ -102,8 +102,9 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Règles de mots de passe détaillées : caractères spéciaux, exclusion du nom et de la description, historique, et ce qui n'est pas exigé
 - [x] Signaler une mise à jour de DSM disponible : SYNO.Core.Upgrade.Server « check » (relevé sur le DS411 le 22/12/2026 : {"update": {"available": false}})
 - [x] Faux « conforme » corrigé (22/12/2026) : « Mises à jour automatiques » se fie seulement à autoupdate_type ; sur le DS411, DSM affiche « M'avertir et me laisser décider » (notify) alors que l'ancienne lecture indiquait « Activées »
-- [ ] Mises à jour : vérifier sur le DS415+ (DSM 7) avec `--diagnostic`
-- [ ] Lire « Exclure un mot de passe faible » : absente de toutes les API « Password » de DSM 6.2.4 (diagnostic du 22/12/2026) ; à chercher sur DSM 7 (DS415+)
+- [x] Mises à jour sur DSM 7 : autoupdate_type « hotfix-security » = « Installer automatiquement les mises à jour importantes (recommandé) », vérifié dans DSM sur le DS415+
+- [x] Lire « Exclure un mot de passe faible » : exclude_common_password, présent seulement après enregistrement de la page dans DSM (trouvé sur le DS415+ le 22/12/2026 en cochant la case) ; absent = rien affiché
+- [x] Historique des mots de passe : exclude_history fait foi (history_num garde un nombre même case décochée)
 - [x] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box) : bouton « Je l'ai vérifié » sur les points à améliorer ou non vérifiés, gardé sur l'ordinateur pour ce NAS, annulé si la situation change ; jamais pour un point risqué
 - [ ] `--diagnostic` (lecture seule) à lancer sur le DS411 et le DS415+ : réponses brutes pour la mise à jour de DSM, « Exclure un mot de passe faible » et Rsync
 

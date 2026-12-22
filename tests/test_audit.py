@@ -385,3 +385,26 @@ def test_rsync(rsync, status):
     else:
         snap["services"]["rsync"] = rsync
     assert by_id(run_audit(snap))["rsync"].status == status
+
+
+def test_password_rules_dsm7_after_saving():
+    """Réponse réelle du DS415+ (DSM 7.1.1, 22/12/2026), cases « faible » et « spéciaux » cochées."""
+    snap = clone()
+    snap["security"]["password_policy"] = {"strong_password": {
+        "exclude_common_password": True, "exclude_history": False, "exclude_username": True,
+        "history_num": 1, "included_numeric_char": True, "included_special_char": True,
+        "min_length": 8, "min_length_enable": True, "mixed_case": True}}
+    f = by_id(run_audit(snap))["password_rules"]
+    assert f.detail == ("Règles en place : 8 caractères minimum, majuscules et minuscules, chiffres, "
+                        "caractères spéciaux, refus des mots de passe faibles, "
+                        "sans le nom ni la description du compte.")
+    assert "différent" not in f.detail  # historique décoché malgré history_num 1
+    snap["security"]["password_policy"]["strong_password"]["exclude_common_password"] = False
+    assert "Non exigé : refus des mots de passe faibles" in by_id(run_audit(snap))["password_rules"].detail
+
+
+def test_auto_update_dsm7_recommended():
+    snap = clone()
+    snap["security"]["upgrade"] = {"autoupdate_type": "hotfix-security", "smart_nano_enabled": True}
+    f = by_id(run_audit(snap))["auto_update"]
+    assert f.status == "ok" and "recommandé" in f.detail
