@@ -73,6 +73,8 @@ si nécessaire, sur le DS416play.
 - [x] Infobulles sur l'interface actuelle (connexion, droits, plan)
 - [x] Remplacer les termes techniques restants par des mots simples (première passe : « dry-run », « instantané », « (s) », options de connexion)
 - [x] Page d'aide intégrée : « Comment ça marche ? » en quelques étapes illustrées
+- [x] Infobulle 2FA : comment l'activer sans se bloquer
+- [ ] À décider : page d'aide « Accéder à ton NAS de l'extérieur » (port ouvert, QuickConnect, VPN)
 
 ## v0.2 : assistant de connexion (terminé)
 
@@ -155,6 +157,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
 - [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
 - [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
+- [ ] En cochant « 2FA » : afficher les conseils pour ne pas se bloquer (compte administrateur de secours, mot de passe sur papier, adresse mail de secours) et proposer de créer le compte de secours s'il n'y a qu'un seul administrateur
 - [ ] Création, modification, désactivation (pas de suppression dans un premier temps)
 - [ ] Groupes et membres
 - [ ] Quotas par utilisateur et par groupe

@@ -143,6 +143,10 @@ class Tooltip:
         if x + tw.winfo_width() > right:
             # Bulle alignée sur le bord droit du « ? » pour rester dans la fenêtre.
             x = max(8, self.widget.winfo_rootx() + self.widget.winfo_width() - tw.winfo_width())
+        height = tw.winfo_reqheight()
+        if y + height > tw.winfo_screenheight() - 8:
+            # Pas assez de place en dessous : bulle au-dessus du « ? ».
+            y = max(8, self.widget.winfo_rooty() - height - 6)
         tw.wm_geometry(f"+{x}+{y}")
 
     def _hide(self, _event=None) -> None:
