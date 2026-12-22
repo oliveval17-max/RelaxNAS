@@ -73,3 +73,50 @@ def describe(item: Access) -> str:
             text += f" (par le groupe {names})" if len(item.by_groups) == 1 else \
                 f" (par les groupes {names})"
     return text
+
+
+PROTECTED_GROUPS = ("administrators",)
+
+
+def members_of(memberships: dict[str, list[str]]) -> dict[str, list[str]]:
+    """{compte: [groupes]} → {groupe: [comptes]}."""
+    result: dict[str, list[str]] = {}
+    for user, groups in memberships.items():
+        for group in groups:
+            result.setdefault(group, []).append(user)
+    return result
+
+
+def set_access(share: str, user: str, target: str, user_rights: dict[str, dict[str, str]],
+               group_rights: dict[str, dict[str, str]], memberships: dict[str, list[str]],
+               skip: set[str] | frozenset[str] = frozenset()) -> None:
+    """Donne à `user` l'accès réel `target` ("rw", "r" ou "") sur `share` : choix A.
+
+    - Plus d'accès : droit personnel, le groupe n'est pas touché.
+    - Moins d'accès qu'un groupe n'en donne : le groupe ne donne plus rien sur ce dossier,
+      et ses autres membres reçoivent un droit personnel égal, pour garder leur accès
+      (sauf les comptes de `skip`, par exemple désactivés). Jamais de « Pas d'accès ».
+    Modifie les matrices sur place (état coché, rien n'est envoyé au NAS ici).
+    """
+    current = access(user, share, user_rights, group_rights, memberships.get(user, []))
+    if current.right in ("deny", "custom") or target not in ORDER:
+        raise ValueError(f"accès « {current.right} » : à régler dans DSM")
+    users_here = user_rights.setdefault(share, {})
+    if ORDER[target] >= ORDER[current.right]:
+        if ORDER[target] > ORDER[current.right]:
+            users_here[user] = target
+        return
+    groups_here = group_rights.setdefault(share, {})
+    members = members_of(memberships)
+    for group in memberships.get(user, []):
+        given = groups_here.get(group, "")
+        if group in PROTECTED_GROUPS or ORDER.get(given, 0) <= ORDER[target]:
+            continue
+        for other in members.get(group, []):
+            if other == user or other in skip or any(g in PROTECTED_GROUPS for g in memberships.get(other, [])):
+                continue
+            own = users_here.get(other, "")
+            if own in ORDER and ORDER[given] > ORDER[own]:
+                users_here[other] = given
+        groups_here[group] = ""
+    users_here[user] = target

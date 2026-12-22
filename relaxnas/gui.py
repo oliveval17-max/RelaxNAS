@@ -28,7 +28,7 @@ from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import API_NAMES, Inventory
 from .planner import build_plan, count_changes
-from .rights import access, describe, groups_of
+from .rights import PROTECTED_GROUPS, access, describe, groups_of, set_access
 from .textes import MISSING_PDF, accord, nb, resume_bilan, resume_changements
 
 # Palette (choix utilisateur, déc. 2026)
@@ -68,6 +68,7 @@ SPECIAL_RIGHTS = {
 }
 VIEWS = {"rights": "Droits des dossiers", "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
+MODES = {"person": "Par personne", "folder": "Par dossier"}
 
 
 def _body_family(root: tk.Misc) -> str:
@@ -179,6 +180,8 @@ class RelaxNasApp:
         self.entities: dict[str, list[str]] = {"users": [], "groups": []}
         self.disabled_users: set[str] = set()
         self.kind = "users"
+        self.mode = "person"  # porte d'entrée : « Par personne » ou « Par dossier »
+        self.folder: str | None = None
         self.selected: str | None = None
         self.entity_buttons: dict[str, ctk.CTkButton] = {}
         self.share_switches: dict[str, dict[str, ctk.CTkCheckBox]] = {}
@@ -598,13 +601,18 @@ class RelaxNasApp:
         side.grid_propagate(False)
         side.pack_propagate(False)
         self.seg = ctk.CTkSegmentedButton(
-            side, values=list(KINDS.values()), command=self._on_kind,
+            side, values=list(MODES.values()), command=self._on_mode,
             selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
             unselected_color=FIELD_BG, unselected_hover_color=SURFACE_HI,
             fg_color=FIELD_BG, text_color=FG, font=self.f_small, corner_radius=8, height=32,
         )
-        self.seg.set(KINDS[self.kind])
-        self.seg.pack(fill="x", padx=12, pady=(12, 8))
+        self.seg.set(MODES[self.mode])
+        self.seg.pack(fill="x", padx=12, pady=(12, 4))
+        self.lbl_question = self._label(side, "", font=self.f_small, color=FG_MUTED)
+        self.lbl_question.pack(anchor="w", padx=16, pady=(0, 4))
+        tip(self.lbl_question, "Deux façons de voir les mêmes droits. Par personne : ce qu'une "
+                               "personne peut ouvrir. Par dossier : qui peut ouvrir un dossier. Un clic "
+                               "sur un nom de dossier ou de personne passe d'une vue à l'autre.")
         self.entity_list = ctk.CTkScrollableFrame(
             side, fg_color="transparent", scrollbar_button_color=BORDER,
             scrollbar_button_hover_color=FG_MUTED)
@@ -629,14 +637,17 @@ class RelaxNasApp:
             "Écriture : la personne peut aussi ajouter, modifier et supprimer des fichiers. "
             "Cocher l'écriture coche automatiquement la lecture.",
         )
+        self.col_labels = []
         for col, text in enumerate(("DOSSIER PARTAGÉ", "LECTURE", "ÉCRITURE")):
-            tip(self._label(cols, text, font=self.f_caps, color=FG_MUTED,
-                            width=0 if col == 0 else 90), col_help[col]).grid(row=0, column=col, sticky="w")
+            label = self._label(cols, text, font=self.f_caps, color=FG_MUTED, width=0 if col == 0 else 90)
+            tip(label, col_help[col]).grid(row=0, column=col, sticky="w")
+            self.col_labels.append(label)
         self.share_list = ctk.CTkScrollableFrame(
             main, fg_color="transparent", scrollbar_button_color=BORDER,
             scrollbar_button_hover_color=FG_MUTED)
         self.share_list.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self._build_share_rows()
+        if self.mode == "person":
+            self._build_share_rows()
 
         foot = self.foot
         self.lbl_changed = self._label(foot, "Aucun changement", color=FG_DIM)
@@ -815,48 +826,201 @@ class RelaxNasApp:
         return frame
 
     def _on_kind(self, value: str) -> None:
-        self.kind = next(k for k, v in KINDS.items() if v == value)
-        self._fill_entities()
+        """Compatibilité : choisit le premier utilisateur ou le premier groupe."""
+        kind = next(k for k, v in KINDS.items() if v == value)
+        self.mode = "person"
+        names = self.entities[kind]
+        if names:
+            self._select(names[0], kind)
+
+    def _on_mode(self, value: str) -> None:
+        mode = next(k for k, v in MODES.items() if v == value)
+        if mode != self.mode:
+            self.mode = mode
+            self._build_view()
+
+    def _entity_button(self, kind: str, name: str, command) -> ctk.CTkButton:
+        disabled = kind == "users" and name in self.disabled_users
+        btn = ctk.CTkButton(
+            self.entity_list, text=f"{name}   · désactivé" if disabled else name, anchor="w",
+            height=34, corner_radius=8, fg_color="transparent", hover_color=SURFACE_HI,
+            font=self.f_body, text_color=FG_MUTED if disabled else FG, command=command)
+        btn.pack(fill="x", padx=4, pady=1)
+        if disabled:
+            tip(btn, "Ce compte est désactivé sur le NAS : il ne peut pas se connecter.")
+        self.entity_buttons[f"{kind}:{name}"] = btn
+        return btn
 
     def _fill_entities(self) -> None:
         for widget in self.entity_list.winfo_children():
             widget.destroy()
         self.entity_buttons = {}
-        names = self.entities[self.kind]
-        if not names:
-            self._label(self.entity_list, "Aucune donnée lue", color=FG_MUTED,
-                        font=self.f_small).pack(pady=12)
-        for name in names:
-            disabled = self.kind == "users" and name in self.disabled_users
-            text = f"{name}   · désactivé" if disabled else name
-            btn = ctk.CTkButton(
-                self.entity_list, text=text, anchor="w", height=36, corner_radius=8,
-                fg_color="transparent", hover_color=SURFACE_HI, font=self.f_body,
-                text_color=FG_MUTED if disabled else FG,
-                command=lambda n=name: self._select(n),
-            )
-            btn.pack(fill="x", padx=4, pady=1)
-            if disabled:
-                tip(btn, "Ce compte est désactivé sur le NAS : il ne peut pas se connecter.")
-            self.entity_buttons[name] = btn
+        if self.mode == "folder":
+            self.lbl_question.configure(text="Choisis un dossier :")
+            names = [s["name"] for s in self.shares]
+            for name in names:
+                self._entity_button("shares", name, lambda n=name: self._select_folder(n))
+            if not names:
+                self._label(self.entity_list, "Aucun dossier lu", color=FG_MUTED,
+                            font=self.f_small).pack(pady=12)
+                self._refresh_changed_count()
+                return
+            self._select_folder(self.folder if self.folder in names else names[0])
+            self._refresh_changed_count()
+            return
+
+        self.lbl_question.configure(text="Choisis une personne :")
+        for name in self.entities["users"]:
+            self._entity_button("users", name, lambda n=name: self._select(n, "users"))
+        if self.entities["groups"]:
+            tip(self._label(self.entity_list, "GROUPES", font=self.f_caps, color=FG_MUTED),
+                "Un groupe donne ses droits à tous ses membres. Le plus simple est de régler les "
+                "droits par personne ; les groupes restent là pour ceux qui s'en servent.").pack(
+                anchor="w", padx=12, pady=(12, 2))
+            for name in self.entities["groups"]:
+                self._entity_button("groups", name, lambda n=name: self._select(n, "groups"))
         previous, self.selected = self.selected, None
-        if names:
-            # Premier compte actif par défaut : « admin » est souvent désactivé.
-            active = [n for n in names if not (self.kind == "users" and n in self.disabled_users)]
-            self._select(previous if previous in names else (active or names)[0])
+        names = self.entities[self.kind]
+        if previous in names:
+            self._select(previous, self.kind)
         else:
-            self.lbl_title.configure(text=KINDS[self.kind])
-            self._sync_switches()
+            # Premier compte actif par défaut : « admin » est souvent désactivé.
+            active = [n for n in self.entities["users"] if n not in self.disabled_users]
+            first = (active or self.entities["users"] or [None])[0]
+            if first is not None:
+                self._select(first, "users")
+            elif self.entities["groups"]:
+                self._select(self.entities["groups"][0], "groups")
+            else:
+                self.lbl_title.configure(text="Droits")
+                self._sync_switches()
         self._refresh_changed_count()
 
-    def _select(self, name: str) -> None:
-        if self.selected in self.entity_buttons:
-            self.entity_buttons[self.selected].configure(fg_color="transparent")
-        self.selected = name
-        self.entity_buttons[name].configure(fg_color=SURFACE_HI)
-        prefix = "Droits de" if self.kind == "users" else "Droits du groupe"
+    def _highlight(self, key: str) -> None:
+        for other, btn in self.entity_buttons.items():
+            btn.configure(fg_color=SURFACE_HI if other == key else "transparent")
+
+    def _select(self, name: str, kind: str | None = None) -> None:
+        kind = kind or self.kind
+        if self.mode != "person":  # lien depuis la vue par dossier
+            self.mode, self.kind, self.selected = "person", kind, name
+            self._build_view()
+            return
+        self.kind, self.selected = kind, name
+        self._highlight(f"{kind}:{name}")
+        prefix = "Ce que peut ouvrir" if kind == "users" else "Ce que donne le groupe"
         self.lbl_title.configure(text=f"{prefix} {name}")
         self._sync_switches()
+
+    def _select_folder(self, share: str) -> None:
+        if self.mode != "folder":  # lien depuis la vue par personne
+            self.mode, self.folder = "folder", share
+            self._build_view()
+            return
+        self.folder = share
+        self._highlight(f"shares:{share}")
+        self.lbl_title.configure(text=f"Qui a accès à {share}")
+        self._on_write_mode()
+        self.col_labels[0].configure(text="PERSONNE")
+        self._build_people_rows()
+
+    # ----------------------------------------------------------- vue par dossier
+
+    def _memberships(self) -> dict[str, list[str]] | None:
+        return groups_of(self.snapshot)
+
+    def _is_admin(self, user: str, memberships: dict[str, list[str]]) -> bool:
+        return any(g in PROTECTED_GROUPS for g in memberships.get(user, []))
+
+    def _build_people_rows(self) -> None:
+        for widget in self.share_list.winfo_children():
+            widget.destroy()
+        self.share_switches, self.share_notes, self.share_access = {}, {}, {}
+        self.people_switches, self.people_notes, self.people_access = {}, {}, {}
+        memberships = self._memberships()
+        if memberships is None:
+            self._label(self.share_list, "Les membres des groupes n'ont pas pu être lus : la vue par "
+                        "dossier reste en lecture seule. Utilise la vue par personne.",
+                        color=WARN, font=self.f_small, wraplength=520, justify="left").pack(
+                anchor="w", padx=10, pady=(4, 8))
+        box_style = dict(text="", width=24, checkbox_width=22, checkbox_height=22,
+                         corner_radius=6, border_width=2, border_color=FG_MUTED,
+                         fg_color=ACCENT, hover_color=ACCENT_HOVER, checkmark_color=FG)
+        for user in self.entities["users"]:
+            row = ctk.CTkFrame(self.share_list, fg_color=FIELD_BG, corner_radius=10)
+            row.pack(fill="x", padx=6, pady=3)
+            row.grid_columnconfigure(0, weight=1)
+            left = ctk.CTkFrame(row, fg_color="transparent")
+            left.grid(row=0, column=0, sticky="w", padx=10, pady=4)
+            line = ctk.CTkFrame(left, fg_color="transparent")
+            line.pack(anchor="w")
+            disabled = user in self.disabled_users
+            link = ctk.CTkButton(line, text=user, anchor="w", width=0, height=24, fg_color="transparent",
+                                 hover_color=SURFACE_HI, font=self.f_bold,
+                                 text_color=FG_MUTED if disabled else FG,
+                                 command=lambda u=user: self._select(u, "users"))
+            link.pack(side="left")
+            tip(link, f"Voir tout ce que {user} peut ouvrir.")
+            note = self._label(line, "désactivé" if disabled else "", font=self.f_small, color=FG_MUTED)
+            note.pack(side="left", padx=6)
+            tip(note, "")
+            real = self._label(left, "", font=self.f_small, color=FG_DIM)
+            real.pack(anchor="w", padx=6)
+            boxes = {}
+            for col, key in ((1, "r"), (2, "rw")):
+                cell = ctk.CTkFrame(row, fg_color="transparent", width=90)
+                cell.grid(row=0, column=col)
+                box = ctk.CTkCheckBox(cell, command=lambda u=user, k=key: self._on_person_toggle(u, k),
+                                      **box_style)
+                box.pack(padx=33)
+                boxes[key] = box
+            self.people_switches[user], self.people_notes[user], self.people_access[user] = boxes, note, real
+        self._sync_people()
+
+    def _sync_people(self) -> None:
+        memberships = self._memberships()
+        share = self.folder
+        for user, boxes in getattr(self, "people_switches", {}).items():
+            item = access(user, share, self.desired["users"], self.desired["groups"],
+                          (memberships or {}).get(user, []))
+            admin = memberships is not None and self._is_admin(user, memberships)
+            locked = memberships is None or admin or item.right in SPECIAL_RIGHTS
+            for key, box in boxes.items():
+                on = item.right == "rw" if key == "rw" else item.right in ("r", "rw")
+                box.select() if on else box.deselect()
+                box.configure(state="disabled" if locked else "normal")
+            note = self.people_notes[user]
+            if admin:
+                note.configure(text="administrateur", text_color=FG_MUTED)
+                note._relax_tooltip.text = ("Les administrateurs gardent toujours l'accès : leurs "
+                                            "droits se règlent dans DSM.")
+            elif item.right in SPECIAL_RIGHTS:
+                label, help_text = SPECIAL_RIGHTS[item.right]
+                note.configure(text=label, text_color=WARN)
+                note._relax_tooltip.text = help_text
+            real = self.people_access[user]
+            real.configure(text=describe(item) if memberships is not None else "",
+                           text_color=WARN if item.from_groups and not admin else FG_DIM)
+
+    def _on_person_toggle(self, user: str, key: str) -> None:
+        boxes = self.people_switches[user]
+        read, write = boxes["r"].get() == 1, boxes["rw"].get() == 1
+        if key == "rw" and write:
+            read = True
+        if key == "r" and not read:
+            write = False
+        target = "rw" if write else "r" if read else ""
+        memberships = self._memberships()
+        if memberships is None:
+            self._sync_people()
+            return
+        try:
+            set_access(self.folder, user, target, self.desired["users"], self.desired["groups"],
+                       memberships, skip=self.disabled_users)
+        except ValueError:
+            pass
+        self._sync_people()
+        self._refresh_changed_count()
 
     def _build_share_rows(self) -> None:
         self.share_switches = {}
@@ -877,7 +1041,11 @@ class RelaxNasApp:
             left.grid(row=0, column=0, sticky="w", padx=14, pady=8)
             line = ctk.CTkFrame(left, fg_color="transparent")
             line.pack(anchor="w")
-            self._label(line, name, font=self.f_bold).pack(side="left")
+            link = ctk.CTkButton(line, text=name, anchor="w", width=0, height=24,
+                                 fg_color="transparent", hover_color=SURFACE_HI, font=self.f_bold,
+                                 text_color=FG, command=lambda n=name: self._select_folder(n))
+            link.pack(side="left")
+            tip(link, f"Voir qui a accès à {name}.")
             if share.get("enable_recycle_bin"):
                 badge = ctk.CTkFrame(line, fg_color=SURFACE_HI, corner_radius=8)
                 badge.pack(side="left", padx=8)
@@ -1014,12 +1182,15 @@ class RelaxNasApp:
     def _on_write_mode(self) -> None:
         on = self.var_write.get()
         if getattr(self, "lbl_hint", None) is not None and self.lbl_hint.winfo_exists():
+            if self.mode == "folder":
+                base = ("Coche qui doit avoir accès. Si tu retires quelqu'un qui avait accès par un "
+                        "groupe, les autres membres gardent le leur.")
+            else:
+                base = "Coche les droits souhaités puis « Voir les changements prévus »."
             self.lbl_hint.configure(
-                text=(f"Mode écriture : « Voir les changements prévus » permet d'appliquer, "
-                      f"seulement sur le dossier « {TEST_SHARE} »." if on else
-                      "Coche les droits souhaités puis « Voir les changements prévus ». "
-                      "Rien n'est modifié sur le NAS."),
-                text_color=WARN if on else FG_DIM)
+                text=(f"{base}\nMode écriture : on peut appliquer, seulement sur le dossier "
+                      f"« {TEST_SHARE} »." if on else f"{base} Rien n'est modifié sur le NAS."),
+                text_color=WARN if on else FG_DIM, justify="left")
         self.root.title("RelaxNAS — configuration DSM" + (" (mode écriture)" if on else " (lecture seule)"))
 
     def _write_section(self, win: tk.Misc, text: ctk.CTkTextbox) -> list[Change]:
@@ -1133,7 +1304,10 @@ class RelaxNasApp:
             if change.read_back is not None:
                 for matrix in (self.current, self.desired):
                     matrix[change.kind].setdefault(change.share, {})[change.name] = change.read_back
-        if self.view == "rights" and self.share_switches:
+        if self.view == "rights" and self.mode == "folder" and getattr(self, "people_switches", None):
+            self._sync_people()
+            self._refresh_changed_count()
+        elif self.view == "rights" and self.share_switches:
             self._sync_switches()
             self._refresh_changed_count()
 

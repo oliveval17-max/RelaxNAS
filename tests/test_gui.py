@@ -308,3 +308,49 @@ def test_gui_shows_real_access_through_groups(root):
     app.share_switches["Photos"]["rw"].select()
     app._on_toggle("Photos", "rw")  # coché ici : l'accès réel suit, avant application
     assert label.cget("text") == "Accès réel : lecture et écriture"
+
+
+FOLDER_SNAPSHOT = dict(
+    SNAPSHOT,
+    users={"users": [{"name": n} for n in ("Arzu", "Gardien", "Olivier")]},
+    groups={"groups": [{"name": "administrators"}, {"name": "users"}]},
+    group_members={"administrators": ["Gardien"], "users": ["Arzu", "Gardien", "Olivier"]},
+    shares={"shares": [{"name": "Compta"}, {"name": "VD3E"}]},
+    share_rights={"Compta": {}, "VD3E": {}},
+    share_group_rights={"Compta": {"administrators": "rw", "users": "r"}, "VD3E": {"users": "rw"}},
+)
+
+
+def test_gui_folder_view_restricts_with_choice_a(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_mode("Par dossier")
+    assert app.mode == "folder" and app.folder == "Compta"
+    assert app.lbl_title.cget("text") == "Qui a accès à Compta"
+    gardien = app.people_switches["Gardien"]
+    assert gardien["r"].cget("state") == "disabled"  # administrateur verrouillé
+    assert app.people_notes["Gardien"].cget("text") == "administrateur"
+
+    app.people_switches["Arzu"]["r"].deselect()
+    app._on_person_toggle("Arzu", "r")  # Arzu n'a plus accès à Compta
+    assert app.desired["groups"]["Compta"]["users"] == ""
+    assert app.desired["users"]["Compta"]["Olivier"] == "r"  # Olivier garde son accès
+    assert app.people_access["Arzu"].cget("text") == "Accès réel : aucun"
+    assert app.people_access["Olivier"].cget("text") == "Accès réel : lecture seule"
+    labels = [a["label"] for a in app.plan_actions()]
+    assert any("groupe users" in label for label in labels) and len(labels) == 2
+
+
+def test_gui_links_between_the_two_doors(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    assert app.mode == "person" and app.selected == "Arzu"
+    app._select_folder("VD3E")  # clic sur le nom du dossier
+    assert app.mode == "folder" and app.folder == "VD3E"
+    app._select("Olivier", "users")  # clic sur le nom de la personne
+    assert app.mode == "person" and app.selected == "Olivier"
+    assert app.lbl_title.cget("text") == "Ce que peut ouvrir Olivier"

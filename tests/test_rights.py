@@ -41,3 +41,51 @@ def test_groups_of():
     assert groups_of({}) is None
     assert groups_of({"group_members": {"users": ["a", "b"], "administrators": ["a"]}}) == {
         "a": ["users", "administrators"], "b": ["users"]}
+
+
+from relaxnas.rights import members_of, set_access
+
+MEMBERS = {"Arzu": ["users"], "Bediha": ["users"], "Olivier": ["users"],
+           "Gardien": ["administrators", "users"], "guest": ["users"]}
+
+
+def matrices():
+    return {"Compta": {}}, {"Compta": {"administrators": "rw", "users": "r"}}
+
+
+def test_restrict_folder_to_one_person_choice_a():
+    users, groups = matrices()
+    for name in ("Arzu", "Bediha"):  # « seul Olivier »
+        set_access("Compta", name, "", users, groups, MEMBERS, skip={"guest"})
+    set_access("Compta", "Olivier", "rw", users, groups, MEMBERS, skip={"guest"})
+    assert groups["Compta"] == {"administrators": "rw", "users": ""}  # jamais de refus
+    assert users["Compta"] == {"Arzu": "", "Bediha": "", "Olivier": "rw"}
+    real = {n: access(n, "Compta", users, groups, g).right for n, g in MEMBERS.items()}
+    assert real == {"Arzu": "", "Bediha": "", "Olivier": "rw", "Gardien": "rw", "guest": ""}
+
+
+def test_others_keep_access_when_group_steps_back():
+    users, groups = matrices()
+    set_access("Compta", "Arzu", "", users, groups, MEMBERS)
+    assert users["Compta"]["Bediha"] == "r" and users["Compta"]["Olivier"] == "r"
+    assert "Gardien" not in users["Compta"]  # administrateur : déjà couvert
+
+
+def test_more_access_leaves_group_alone():
+    users, groups = matrices()
+    set_access("Compta", "Arzu", "rw", users, groups, MEMBERS)
+    assert groups["Compta"]["users"] == "r" and users["Compta"] == {"Arzu": "rw"}
+    set_access("Compta", "Bediha", "r", users, groups, MEMBERS)  # déjà par le groupe
+    assert "Bediha" not in users["Compta"]
+
+
+def test_refusal_is_never_changed_here():
+    import pytest
+
+    users, groups = {"Compta": {"Arzu": "deny"}}, {"Compta": {}}
+    with pytest.raises(ValueError):
+        set_access("Compta", "Arzu", "r", users, groups, MEMBERS)
+
+
+def test_members_of():
+    assert members_of({"a": ["g", "h"], "b": ["g"]}) == {"g": ["a", "b"], "h": ["a"]}
