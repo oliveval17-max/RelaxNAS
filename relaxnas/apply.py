@@ -56,7 +56,10 @@ def changes_from(current: dict[str, dict[str, dict[str, str]]],
                 before, after = cur.get(share, {}).get(name, ""), des.get(share, {}).get(name, "")
                 if before != after:
                     changes.append(Change(share, kind, name, before, after))
-    return changes
+    # Les ajouts d'abord, les retraits ensuite : quand un groupe cède la place à des droits
+    # personnels, personne ne perd l'accès entre deux étapes (même en cas d'arrêt).
+    rank = {"": 0, "r": 1, "rw": 2, "deny": -1, "custom": -1}
+    return sorted(changes, key=lambda c: rank.get(c.after, 0) < rank.get(c.before, 0))
 
 
 def refusal(change: Change) -> str:

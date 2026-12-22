@@ -105,3 +105,10 @@ def test_journal(tmp_path):
                         "DS415+", "application", tmp_path)
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["action"] == "application" and data["changes"][0]["status"] == "appliqué"
+
+
+def test_additions_are_applied_before_removals():
+    current = {"users": {"C": {}}, "groups": {"C": {"users": "r"}}}
+    desired = {"users": {"C": {"b": "r", "a": ""}}, "groups": {"C": {"users": ""}}}
+    order = [(c.kind, c.name) for c in changes_from(current, desired)]
+    assert order == [("users", "b"), ("groups", "users")]

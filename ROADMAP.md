@@ -122,7 +122,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 
 - [x] Capturer les vraies requêtes de DSM lors d'un changement de droit : **DSM 6 relevé** sur le DS411 le 21/12/2026 (voir `docs/requetes-dsm.md`)
 - [x] DSM 7 (DS415+, 7.1.1) : essai `--essai-ecriture` réussi le 21/12/2026, 4 droits sur 4 relus, droit de départ remis
-- [ ] Même essai sur DSM 6 (DS411, 6.2.4)
+- [x] DSM 6 (DS411, 6.2.4 Update 9, Windows 11) : essai `--essai-ecriture` réussi le 22/12/2026, 4 droits sur 4 relus, droit de départ remis
 - [x] Retirer un droit : trois valeurs à false, vérifié par l'essai sur DSM 7
 - [x] Un `SYNO.Core.Share.Permission` `set` seul suffit, sans le `SYNO.Core.Share` `set` chiffré de l'interface (vérifié sur DSM 7)
 - [x] Lecture : « Pas d'accès » (refus) et « Personnalisé » distingués de l'absence de droit ; cases verrouillées dans l'interface
@@ -135,9 +135,17 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Journal de chaque application (`relaxnas_journal_*.json`)
 - [x] Retour arrière : bouton « Revenir en arrière », mêmes sécurités
 - [x] Bouton « Appliquer » dans l'interface graphique (limité à `RelaxTest`)
-- [ ] Essai de l'interface d'application sur le DS415+ puis le DS411
-- [ ] Ouvrir l'écriture aux autres dossiers, après validation
-- [ ] Validation sur DS411 et DS415+
+- [x] Interface d'application essayée sur le DS415+ (Linux Mint, 21/12/2026) : 2 changements appliqués et relus (compte et groupe), confirmés dans DSM, puis retour arrière confirmé
+- [x] Interface d'application essayée sur le DS411 (Windows 11, 22/12/2026) : une modification et un retrait (groupe users → aucun), confirmés dans DSM, puis retour arrière confirmé
+- [x] Accès réel d'un compte (droit direct + droits de ses groupes, « Pas d'accès » prioritaire), affiché sous chaque dossier et recalculé avant application ; en orange quand il vient d'un groupe (piège classique relevé par l'utilisateur, 22/12/2026)
+- [ ] Accès réel : vérification sur le DS411 face à la colonne « Aperçu » de DSM
+- [x] Deux portes d'entrée : « Par personne » / « Par dossier » ; groupes rangés sous les personnes ; noms cliquables pour passer d'une vue à l'autre (22/12/2026)
+- [x] Vue par dossier, choix A validé par l'utilisateur : « seules les personnes cochées ont accès ». Retirer quelqu'un qui avait accès par un groupe : le groupe ne donne plus rien sur ce dossier, les autres membres reçoivent un droit personnel égal. Jamais de « Pas d'accès » posé par RelaxNAS. Administrateurs verrouillés
+- [x] Application dans l'ordre : ajouts d'abord, retraits ensuite (personne ne perd l'accès entre deux étapes)
+- [ ] Vue par dossier : essai sur RelaxTest (DS411 et DS415+)
+- [ ] Regrouper de nouveau par le groupe quand tout le monde est coché (plus tard)
+- [ ] Ouvrir l'écriture dossier par dossier (choix dans l'interface), après validation de l'accès réel
+- [x] Validation sur DS411 (DSM 6) et DS415+ (DSM 7), sous Windows 11 et Linux Mint, limitée à `RelaxTest`
 
 ## v0.4 : comptes, groupes et dossiers
 

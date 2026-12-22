@@ -81,4 +81,4 @@ qui a marché (lot ou requête directe) et ce que le NAS a relu.
 - Le lot ne contient **que** `SYNO.Core.Share.Permission` `set` : la seconde requête chiffrée
   de l'interface (`SYNO.Core.Share` `set`) n'est **pas nécessaire**.
 - Droit de départ remis et vérifié.
-- Reste à lancer le même essai sur le DS411 (DSM 6.2.4).
+- Même essai réussi sur le DS411 (DSM 6.2.4 Update 9, Windows 11) le 22/12/2026 : 4 droits sur 4, par le lot seul.

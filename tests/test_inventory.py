@@ -577,3 +577,24 @@ def test_rights_matrix_distinguishes_refusal_and_custom():
         item("refuse", is_deny=True), item("fin", is_custom=True), item("rien"),
     ]}})
     assert matrix["Test"] == {"ecrit": "rw", "lit": "r", "refuse": "deny", "fin": "custom", "rien": ""}
+
+
+def test_collect_group_members():
+    class Client:
+        def has_api(self, api):
+            return True
+
+        def best_version(self, api, preferred):
+            return 1
+
+        def call(self, api, method, version, params=None, **kw):
+            if params["group"] == "http":
+                raise DsmError("refusé", code=105)
+            return {"users": [{"name": "Arzu"}, {"name": "Gardien"}]} if params["group"] == "users" \
+                else {"users": [{"name": "Gardien"}]}
+
+    inv = Inventory(Client())
+    inv.sections["groups"] = {"groups": [{"name": "administrators"}, {"name": "http"}, {"name": "users"}]}
+    inv.collect_group_members()
+    assert inv.sections["group_members"] == {"administrators": ["Gardien"], "users": ["Arzu", "Gardien"]}
+    assert any("group_members.http" in w["section"] for w in inv.warnings)
