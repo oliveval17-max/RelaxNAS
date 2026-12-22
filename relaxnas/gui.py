@@ -144,9 +144,11 @@ class Tooltip:
             # Bulle alignée sur le bord droit du « ? » pour rester dans la fenêtre.
             x = max(8, self.widget.winfo_rootx() + self.widget.winfo_width() - tw.winfo_width())
         height = tw.winfo_reqheight()
-        if y + height > tw.winfo_screenheight() - 8:
-            # Pas assez de place en dessous : bulle au-dessus du « ? ».
-            y = max(8, self.widget.winfo_rooty() - height - 6)
+        bottom = tw.winfo_screenheight() - 8
+        if y + height > bottom:
+            # Pas assez de place en dessous : bulle au-dessus du « ? », sans dépasser l'écran
+            # (la fenêtre peut elle-même déborder en bas).
+            y = max(8, min(self.widget.winfo_rooty() - height - 6, bottom - height))
         tw.wm_geometry(f"+{x}+{y}")
 
     def _hide(self, _event=None) -> None:
