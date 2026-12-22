@@ -28,8 +28,9 @@ STATUS_LABELS = {
     "ok": "Conforme",
     "info": "Information",
     "unknown": "Non vérifié",
+    "verified": "Vérifié par toi",
 }
-STATUS_ORDER = ["risk", "warn", "ok", "info", "unknown"]
+STATUS_ORDER = ["risk", "warn", "ok", "verified", "info", "unknown"]
 
 CATEGORIES = [
     ("accounts", "Comptes"),
@@ -55,6 +56,7 @@ class Finding:
     advice: str = ""
     help: str = ""      # infobulle : à quoi sert ce réglage, en mots simples
     where: str = ""     # où le régler dans DSM
+    verified_on: str = ""  # date où l'utilisateur a vérifié lui-même ce point (verified.py)
 
     def to_dict(self) -> dict[str, str]:
         return asdict(self)
@@ -925,7 +927,10 @@ def format_report(snapshot: dict, findings: list[Finding] | None = None) -> str:
         lines.append("")
         lines.append(f"--- {label} ---")
         for f in items:
-            lines.append(f"[{STATUS_LABELS[f.status].upper()}] {f.title} : {f.detail}")
+            label = STATUS_LABELS[f.status].upper()
+            if f.verified_on:
+                label += f" LE {'/'.join(reversed(f.verified_on.split('-')))}"
+            lines.append(f"[{label}] {f.title} : {f.detail}")
             if f.advice:
                 lines.append(f"    → {f.advice}")
             if f.advice and f.where:

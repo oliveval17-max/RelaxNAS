@@ -48,6 +48,9 @@ def resume_bilan(counts: dict[str, int], complet: bool = False) -> str:
         "rien à améliorer" if warn == 0 else f"{nb(warn, 'point')} à améliorer",
         f"{nb(ok, 'point')} {accord(ok, 'conforme', 'conformes')}",
     ]
+    verified = counts.get("verified", 0)
+    if verified:
+        parts.append(f"{nb(verified, 'point')} {accord(verified, 'vérifié', 'vérifiés')} par toi")
     if complet:
         info, unknown = counts.get("info", 0), counts.get("unknown", 0)
         parts.append(f"{nb(info, 'information')}")

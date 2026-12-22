@@ -33,6 +33,7 @@ STATUS_INK = {
     "warn": (165, 88, 0),
     "ok": (20, 115, 70),
     "info": (40, 85, 170),
+    "verified": (20, 115, 70),
     "unknown": (95, 95, 105),
 }
 SERVICE_NAMES = {
@@ -163,6 +164,10 @@ class _Report(FPDF):
             lines.append((f"→ {item.advice}", 9, True, INK))
         if item.where and (item.advice or item.status in ("risk", "warn")):
             lines.append((f"Dans DSM : {item.where}", 8, False, DIM))
+        if item.verified_on:
+            day = "/".join(reversed(item.verified_on.split("-")))
+            lines.append((f"Vérifié à la main le {day} : RelaxNAS ne peut pas le lire lui-même.",
+                          8, False, DIM))
         if full and item.help:
             lines.append((item.help, 8, False, DIM))
         width = self.epw - indent
@@ -286,7 +291,10 @@ def _configuration(pdf: _Report, snapshot: dict) -> None:
 
 
 def build_report(snapshot: dict, findings: list[Finding] | None = None) -> bytes:
-    findings = findings if findings is not None else run_audit(snapshot)
+    if findings is None:
+        from .verified import apply
+
+        findings = apply(snapshot, run_audit(snapshot))
     pdf = _Report(f"Rapport RelaxNAS : {nas_name(snapshot)}")
     pdf.add_page()
     _cover(pdf, snapshot, findings)

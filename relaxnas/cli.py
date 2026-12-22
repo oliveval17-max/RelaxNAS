@@ -10,6 +10,7 @@ from pathlib import Path
 
 import urllib3
 
+from . import verified
 from .audit import count_by_status, format_report, run_audit
 from .textes import MISSING_PDF, resume_bilan
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
@@ -67,6 +68,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Enregistre aussi un rapport PDF à lire ou à imprimer (fonctionne avec --depuis)",
     )
     parser.add_argument(
+        "--diagnostic",
+        action="store_true",
+        help=("Lecture seule : enregistre ce que le NAS renvoie pour les réglages pas encore "
+              "lus (mise à jour de DSM, mots de passe faibles, Rsync), dans un fichier à envoyer"),
+    )
+    parser.add_argument(
         "--essai-ecriture",
         action="store_true",
         help=("Essai d'écriture v0.3 : change puis remet le droit du compte « relaxtest » "
@@ -102,8 +109,9 @@ def run(args: argparse.Namespace) -> int:
         except (OSError, ValueError) as exc:
             print(f"[ERREUR] Lecture de {args.depuis} : {exc}", file=sys.stderr)
             return 2
-        print(format_report(snapshot))
-        return write_report(snapshot, args.output) if args.rapport else 0
+        findings = verified.apply(snapshot, run_audit(snapshot))
+        print(format_report(snapshot, findings))
+        return write_report(snapshot, args.output, findings) if args.rapport else 0
 
     if not args.host:
         print("[ERREUR] Indique l'adresse du NAS, par exemple : relaxnas 192.168.1.6", file=sys.stderr)
@@ -142,6 +150,19 @@ def run(args: argparse.Namespace) -> int:
                 print(f"[ERREUR] Connexion : {exc}", file=sys.stderr)
             return 2
 
+    if args.diagnostic:
+        from .diagnostic import run as run_diagnostic
+
+        try:
+            path = run_diagnostic(client, args.output)
+        except DsmError as exc:
+            print(f"[ERREUR] {exc}", file=sys.stderr)
+            return 2
+        finally:
+            client.logout()
+        print(f"\nDiagnostic enregistré (lecture seule, rien n'a été modifié) : {path.resolve()}")
+        return 0
+
     if args.essai_ecriture:
         try:
             return run_write_test(client, args.output)
@@ -154,7 +175,7 @@ def run(args: argparse.Namespace) -> int:
     finally:
         client.logout()
 
-    findings = run_audit(snapshot)
+    findings = verified.apply(snapshot, run_audit(snapshot))
     snapshot["security_report"] = [f.to_dict() for f in findings]
     path = save_snapshot(snapshot, args.output)
     print_summary(snapshot)

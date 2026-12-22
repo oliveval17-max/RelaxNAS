@@ -100,7 +100,8 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Règles de mots de passe détaillées : caractères spéciaux, exclusion du nom et de la description, historique, et ce qui n'est pas exigé
 - [ ] Signaler une mise à jour de DSM disponible (ex. DS411 : 6.2.4 Update 9 proposée le 21/12/2026), en lisant ce que DSM renvoie vraiment
 - [ ] Lire « Exclure un mot de passe faible » (case présente dans DSM 6, absente de la réponse lue le 21/12/2026)
-- [ ] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box, que RelaxNAS ne peut pas lire)
+- [x] Marquer un point comme « vérifié par moi » (ex. pare-feu IPv6 de la box) : bouton « Je l'ai vérifié » sur les points à améliorer ou non vérifiés, gardé sur l'ordinateur pour ce NAS, annulé si la situation change ; jamais pour un point risqué
+- [ ] `--diagnostic` (lecture seule) à lancer sur le DS411 et le DS415+ : réponses brutes pour la mise à jour de DSM, « Exclure un mot de passe faible » et Rsync
 
 - [x] Rapport par point : conforme / à améliorer / risqué, avec l'explication et le réglage recommandé
 - [x] Comptes : admin et guest désactivés, nombre d'administrateurs ; état de la 2FA affiché à titre d'information (jamais classé « risqué » : la 2FA reste un choix)
