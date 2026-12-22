@@ -160,9 +160,9 @@ class _Report(FPDF):
         color = STATUS_INK.get(item.status, DIM)
         indent = 31
         lines: list[tuple[str, float, bool, tuple[int, int, int]]] = [(item.detail, 9, False, INK)]
-        if item.advice:
+        if item.advice and not item.verified_on:
             lines.append((f"→ {item.advice}", 9, True, INK))
-        if item.where and (item.advice or item.status in ("risk", "warn")):
+        if item.where and not item.verified_on and (item.advice or item.status in ("risk", "warn")):
             lines.append((f"Dans DSM : {item.where}", 8, False, DIM))
         if item.verified_on:
             day = "/".join(reversed(item.verified_on.split("-")))

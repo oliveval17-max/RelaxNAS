@@ -996,8 +996,8 @@ def format_report(snapshot: dict, findings: list[Finding] | None = None) -> str:
             if f.verified_on:
                 label += f" LE {'/'.join(reversed(f.verified_on.split('-')))}"
             lines.append(f"[{label}] {f.title} : {f.detail}")
-            if f.advice:
+            if f.advice and not f.verified_on:
                 lines.append(f"    → {f.advice}")
-            if f.advice and f.where:
+            if f.advice and f.where and not f.verified_on:
                 lines.append(f"    Où : {f.where}")
     return "\n".join(lines)
