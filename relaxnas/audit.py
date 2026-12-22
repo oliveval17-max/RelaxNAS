@@ -256,7 +256,13 @@ def check_admin_count(snapshot: dict) -> Finding:
 
 def check_2fa(snapshot: dict) -> Finding:
     help_text = ("La vérification en 2 étapes (2FA) demande un code sur le téléphone en plus "
-                 "du mot de passe. Elle protège mieux, mais reste un choix : RelaxNAS ne l'impose jamais.")
+                 "du mot de passe. Elle protège mieux, mais reste un choix : RelaxNAS ne l'impose jamais.\n\n"
+                 "Peur de te bloquer ? Tes fichiers ne risquent rien.\n"
+                 "Avant d'activer la 2FA :\n"
+                 "1. Crée un deuxième compte administrateur de secours et teste-le.\n"
+                 "2. Note son mot de passe sur papier, en lieu sûr.\n"
+                 "3. Indique une adresse mail de secours qui fonctionne.\n"
+                 "Si tu perds ton téléphone, ce deuxième compte pourra réinitialiser ta 2FA.")
     where = "Panneau de configuration → Sécurité → Compte → Vérification en 2 étapes"
     data = (snapshot.get("security") or {}).get("otp_policy")
     value = find(data, "otp_enforce_option", "enforce_option", "type") if data is not None else _MISSING

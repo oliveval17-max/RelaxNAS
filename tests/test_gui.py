@@ -101,6 +101,24 @@ def test_tooltip_shows_and_hides(root):
     assert tooltip.window is None
 
 
+def test_long_tooltip_stays_on_screen(root):
+    from relaxnas.audit import check_2fa
+    from relaxnas.gui import Tooltip, tk
+
+    # « ? » placé tout en bas de l'écran : la bulle doit passer au-dessus.
+    root.geometry(f"300x60+0+{root.winfo_screenheight() - 60}")
+    label = tk.Label(root, text="?")
+    label.pack(side="bottom")
+    root.update()
+    tooltip = Tooltip(label, check_2fa({}).help)
+    tooltip._show()
+    tooltip.window.update()
+    top = tooltip.window.winfo_rooty()
+    assert top >= 0
+    assert top + tooltip.window.winfo_height() <= root.winfo_screenheight()
+    tooltip._hide()
+
+
 def test_gui_stops_after_two_wrong_passwords(root):
     from relaxnas.dsm_client import DsmError
     from relaxnas.gui import RelaxNasApp

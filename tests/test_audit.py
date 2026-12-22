@@ -71,6 +71,13 @@ def test_2fa_is_never_a_reproach():
         assert by_id(run_audit(snap))["2fa"].status == "info"
 
 
+def test_2fa_help_explains_how_not_to_get_locked_out():
+    help_text = by_id(run_audit(BASE))["2fa"].help
+    assert "Tes fichiers ne risquent rien" in help_text
+    assert "administrateur de secours" in help_text
+    assert "ne l'impose jamais" in help_text
+
+
 def test_active_admin_and_guest_are_risky():
     snap = clone()
     snap["users"]["users"][0]["expired"] = "normal"
