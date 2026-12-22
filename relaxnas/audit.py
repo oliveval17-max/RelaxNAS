@@ -138,6 +138,7 @@ MENU_PATHS: dict[str, tuple[str, str]] = {
     "ssh": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
     "telnet": (P + "Terminal & SNMP → Terminal", P + "Terminal & SNMP → Terminal"),
     "snmp": (P + "Terminal & SNMP → SNMP", P + "Terminal & SNMP → SNMP"),
+    "rsync": (P + "Services de fichiers → rsync", P + "Services de fichiers → rsync"),
     "ftp": (P + "Services de fichiers → FTP → FTP / FTPS", P + "Services de fichiers → FTP → FTP / FTPS"),
     "smb1": (P + "Services de fichiers → SMB/AFP/NFS → SMB → Paramètres avancés → Protocole SMB minimum",
              P + "Services de fichiers → SMB → Paramètres avancés → Général → Protocole SMB minimum"),
@@ -358,6 +359,23 @@ def check_snmp(snapshot: dict) -> Finding:
         return Finding("snmp", "services", title, "warn", "Activé en version 1/2c (non chiffrée).",
                        advice="Le désactiver, ou n'utiliser que SNMPv3 avec mot de passe.", help=help_text)
     return Finding("snmp", "services", title, "info", "Activé.", help=help_text)
+
+
+def check_rsync(snapshot: dict) -> Finding:
+    help_text = ("Le service rsync permet à un autre NAS, un serveur ou un logiciel de sauvegarde "
+                 "d'envoyer ses copies sur ce NAS. Utile seulement si ce NAS reçoit des sauvegardes : "
+                 "sinon, c'est une porte d'entrée de plus.")
+    title = "Service rsync (réception de sauvegardes)"
+    data = ((snapshot.get("services") or {}).get("rsync"))
+    if not isinstance(data, dict):
+        return Finding("rsync", "services", title, "unknown", "Réglage non lu sur ce NAS.", help=help_text)
+    enabled = as_bool(find(data, "enable", "enable_rsync", default=None))
+    if enabled is None:
+        return Finding("rsync", "services", title, "unknown", "Réglage non reconnu.", help=help_text)
+    if not enabled:
+        return Finding("rsync", "services", title, "ok", "Désactivé.", help=help_text)
+    return Finding("rsync", "services", title, "info", "Activé.",
+                   advice="Le garder seulement si un autre appareil sauvegarde sur ce NAS.", help=help_text)
 
 
 def _is_public_ipv6(value: Any) -> bool:
@@ -916,6 +934,7 @@ def run_audit(snapshot: dict) -> list[Finding]:
         check_quickconnect(snapshot),
         check_upnp(snapshot),
         check_snmp(snapshot),
+        check_rsync(snapshot),
         *check_updates(snapshot),
         *check_storage(snapshot),
         *check_network(snapshot),
