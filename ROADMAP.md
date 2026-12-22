@@ -138,11 +138,11 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Interface d'application essayée sur le DS415+ (Linux Mint, 21/12/2026) : 2 changements appliqués et relus (compte et groupe), confirmés dans DSM, puis retour arrière confirmé
 - [x] Interface d'application essayée sur le DS411 (Windows 11, 22/12/2026) : une modification et un retrait (groupe users → aucun), confirmés dans DSM, puis retour arrière confirmé
 - [x] Accès réel d'un compte (droit direct + droits de ses groupes, « Pas d'accès » prioritaire), affiché sous chaque dossier et recalculé avant application ; en orange quand il vient d'un groupe (piège classique relevé par l'utilisateur, 22/12/2026)
-- [ ] Accès réel : vérification sur le DS411 face à la colonne « Aperçu » de DSM
 - [x] Deux portes d'entrée : « Par personne » / « Par dossier » ; groupes rangés sous les personnes ; noms cliquables pour passer d'une vue à l'autre (22/12/2026)
 - [x] Vue par dossier, choix A validé par l'utilisateur : « seules les personnes cochées ont accès ». Retirer quelqu'un qui avait accès par un groupe : le groupe ne donne plus rien sur ce dossier, les autres membres reçoivent un droit personnel égal. Jamais de « Pas d'accès » posé par RelaxNAS. Administrateurs verrouillés
 - [x] Application dans l'ordre : ajouts d'abord, retraits ensuite (personne ne perd l'accès entre deux étapes)
-- [ ] Vue par dossier : essai sur RelaxTest (DS411 et DS415+)
+- [x] Vue par dossier essayée sur le DS411 (Windows 11, 22/12/2026) : Arzu retirée de RelaxTest ; 4 droits personnels ajoutés puis groupe users retiré ; colonne « Aperçu » de DSM identique à l'accès réel affiché ; retour arrière confirmé dans DSM
+- [x] Accès réel : vérifié face à la colonne « Aperçu » de DSM (DS411)
 - [ ] Regrouper de nouveau par le groupe quand tout le monde est coché (plus tard)
 - [ ] Ouvrir l'écriture dossier par dossier (choix dans l'interface), après validation de l'accès réel
 - [x] Validation sur DS411 (DSM 6) et DS415+ (DSM 7), sous Windows 11 et Linux Mint, limitée à `RelaxTest`
