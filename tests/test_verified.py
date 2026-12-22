@@ -68,3 +68,14 @@ def test_report_and_text_show_verified():
     assert "VÉRIFIÉ PAR TOI LE" in format_report(snap, findings)
     from relaxnas.audit import count_by_status
     assert "1 point vérifié par toi" in resume_bilan(count_by_status(findings))
+
+
+def test_verified_point_shows_date_instead_of_advice():
+    from relaxnas.audit import format_report
+
+    snap = ipv6_snapshot()
+    target = warn_finding(snap)
+    verified.mark(snap, target)
+    text = format_report(snap, verified.apply(snap, run_audit(snap)))
+    block = text[text.index(target.title):].split("\n[", 1)[0]
+    assert "VÉRIFIÉ PAR TOI LE" in text and target.advice not in block

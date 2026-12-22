@@ -810,7 +810,11 @@ class RelaxNasApp:
         self._label(row, finding.detail, font=self.f_small, color=FG_DIM, wraplength=640,
                     justify="left").grid(row=1, column=1, columnspan=2, sticky="w",
                                          pady=(0, 0 if finding.advice else 8))
-        if finding.advice:
+        if finding.status == "verified":
+            day = "/".join(reversed(finding.verified_on.split("-")))
+            self._label(row, f"✓ Vérifié par toi le {day}", font=self.f_small, color=OK_GREEN,
+                        justify="left").grid(row=2, column=1, columnspan=2, sticky="w", pady=(2, 8))
+        elif finding.advice:
             self._label(row, f"→ {finding.advice}", font=self.f_small, color=FG, wraplength=640,
                         justify="left").grid(row=2, column=1, columnspan=2, sticky="w", pady=(2, 8))
         if finding.status in verified.CAN_VERIFY or finding.status == "verified":
