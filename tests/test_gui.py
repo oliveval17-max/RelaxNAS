@@ -101,12 +101,13 @@ def test_tooltip_shows_and_hides(root):
     assert tooltip.window is None
 
 
-def test_long_tooltip_stays_on_screen(root):
+@pytest.mark.parametrize("from_bottom", [60, 20])  # 20 : la fenêtre déborde de l'écran
+def test_long_tooltip_stays_on_screen(root, from_bottom):
     from relaxnas.audit import check_2fa
     from relaxnas.gui import Tooltip, tk
 
     # « ? » placé tout en bas de l'écran : la bulle doit passer au-dessus.
-    root.geometry(f"300x60+0+{root.winfo_screenheight() - 60}")
+    root.geometry(f"300x60+0+{root.winfo_screenheight() - from_bottom}")
     label = tk.Label(root, text="?")
     label.pack(side="bottom")
     root.update()
