@@ -166,6 +166,12 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Création et modification de dossiers partagés : nom, description, volume, corbeille, masqué, chiffrement
 - [ ] Quotas par dossier partagé
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
+- [ ] Essai réel de la 2FA sur le DS411 (DSM 6, vide), à faire avant la connexion 2FA dans l'interface graphique :
+  - [ ] Avant : connexion vérifiée avec les deux comptes administrateurs, heure du NAS juste, application d'authentification installée sur le téléphone
+  - [ ] Activer la 2FA sur un seul des deux comptes ; l'autre reste le compte de secours
+  - [ ] Se connecter avec RelaxNAS en ligne de commande avec le code à 6 chiffres
+  - [ ] Vérifier que l'interface graphique affiche un message clair avec ce compte
+  - [ ] Désactiver la 2FA depuis le compte de secours, pour confirmer le conseil donné dans l'infobulle
 - [ ] Connexion 2FA dans l'interface graphique
 
 ## v0.5 : services et sécurité
