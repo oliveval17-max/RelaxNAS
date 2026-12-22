@@ -261,6 +261,7 @@ class Inventory:
             )
             or {}
         )
+        self.collect_group_members()
         self.collect_share_permissions()
         self.collect_share_acl()
         self.collect_share_permissions_fs()
@@ -443,6 +444,34 @@ class Inventory:
         self.sections["autoblock"] = (
             self.probe("autoblock", "SYNO.Core.Security.AutoBlock", "get") or {}
         )
+
+    def collect_group_members(self) -> None:
+        """{groupe: [comptes]} pour calculer l'accès réel (droits des groupes compris).
+
+        Même appel que pour les administrateurs (validé sur DSM 6 et DSM 7). Un groupe
+        illisible est absent du résultat : son accès réel n'est alors pas affiché.
+        """
+        api = "SYNO.Core.Group.Member"
+        groups = [g.get("name") for g in (self.sections.get("groups") or {}).get("groups", [])
+                  if isinstance(g, dict) and g.get("name")]
+        if not groups or not self.client.has_api(api):
+            return
+        version = self.version_for(api) or 1
+        members: dict[str, list[str]] = {}
+        for group in groups:
+            try:
+                data = self.client.call(api, "list", version=version,
+                                        params={"group": group, "offset": 0, "limit": -1})
+            except DsmError as exc:
+                self.note_warning(f"group_members.{group}", str(exc))
+                if exc.code in SESSION_ERRORS or exc.kind is not None:
+                    break
+                continue
+            items = (data or {}).get("users") if isinstance(data, dict) else None
+            if isinstance(items, list):
+                members[group] = [i.get("name") if isinstance(i, dict) else str(i) for i in items
+                                  if (i.get("name") if isinstance(i, dict) else i)]
+        self.sections["group_members"] = members
 
     def collect_security(self) -> None:
         """Réglages utiles au bilan de sécurité ; aucune absence n'est une erreur."""

@@ -28,6 +28,7 @@ from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import API_NAMES, Inventory
 from .planner import build_plan, count_changes
+from .rights import access, describe, groups_of
 from .textes import MISSING_PDF, accord, nb, resume_bilan, resume_changements
 
 # Palette (choix utilisateur, déc. 2026)
@@ -860,6 +861,7 @@ class RelaxNasApp:
     def _build_share_rows(self) -> None:
         self.share_switches = {}
         self.share_notes = {}
+        self.share_access = {}
         if not self.shares:
             self._label(self.share_list, "Aucun dossier partagé lu.", color=FG_MUTED).pack(pady=20)
             return
@@ -887,6 +889,10 @@ class RelaxNasApp:
             if share.get("vol_path"):
                 self._label(left, f"{share['vol_path']}/{name}", font=self.f_small,
                             color=FG_MUTED).pack(anchor="w")
+            real = self._label(left, "", font=self.f_small, color=FG_DIM)
+            real.pack(anchor="w")
+            tip(real, "")
+            self.share_access[name] = real
             boxes = {}
             for col, key in ((1, "r"), (2, "rw")):
                 cell = ctk.CTkFrame(row, fg_color="transparent", width=90)
@@ -912,6 +918,24 @@ class RelaxNasApp:
                 label, help_text = SPECIAL_RIGHTS.get(right, ("", ""))
                 note.configure(text=label)
                 note._relax_tooltip.text = help_text
+        self._sync_access()
+
+    def _sync_access(self) -> None:
+        """Accès réel du compte affiché, droits des groupes compris, d'après les cases cochées."""
+        memberships = groups_of(self.snapshot)
+        for share, label in self.share_access.items():
+            if self.kind != "users" or not self.selected or memberships is None:
+                label.configure(text="")
+                label._relax_tooltip.text = ""
+                continue
+            item = access(self.selected, share, self.desired["users"], self.desired["groups"],
+                          memberships.get(self.selected, []))
+            label.configure(text=describe(item), text_color=WARN if item.from_groups else FG_DIM)
+            label._relax_tooltip.text = (
+                "Ce que la personne peut vraiment faire sur ce dossier : son droit à elle, plus "
+                "ceux de ses groupes. « Pas d'accès » l'emporte sur tout ; sinon, le droit le plus "
+                "large gagne. En orange : l'accès vient d'un groupe, pas des cases ci-contre. "
+                "Calculé d'après les cases cochées, avant application.")
 
     def _on_toggle(self, share: str, key: str) -> None:
         if not self.selected:
@@ -926,6 +950,7 @@ class RelaxNasApp:
             write = False
         right = "rw" if write else "r" if read else ""
         self.desired[self.kind].setdefault(share, {})[self.selected] = right
+        self._sync_access()
         self._refresh_changed_count()
 
     # ------------------------------------------------------------------

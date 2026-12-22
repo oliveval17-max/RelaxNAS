@@ -137,7 +137,9 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Bouton « Appliquer » dans l'interface graphique (limité à `RelaxTest`)
 - [x] Interface d'application essayée sur le DS415+ (Linux Mint, 21/12/2026) : 2 changements appliqués et relus (compte et groupe), confirmés dans DSM, puis retour arrière confirmé
 - [x] Interface d'application essayée sur le DS411 (Windows 11, 22/12/2026) : une modification et un retrait (groupe users → aucun), confirmés dans DSM, puis retour arrière confirmé
-- [ ] Ouvrir l'écriture aux autres dossiers, après validation
+- [x] Accès réel d'un compte (droit direct + droits de ses groupes, « Pas d'accès » prioritaire), affiché sous chaque dossier et recalculé avant application ; en orange quand il vient d'un groupe (piège classique relevé par l'utilisateur, 22/12/2026)
+- [ ] Accès réel : vérification sur le DS411 face à la colonne « Aperçu » de DSM
+- [ ] Ouvrir l'écriture dossier par dossier (choix dans l'interface), après validation de l'accès réel
 - [x] Validation sur DS411 (DSM 6) et DS415+ (DSM 7), sous Windows 11 et Linux Mint, limitée à `RelaxTest`
 
 ## v0.4 : comptes, groupes et dossiers

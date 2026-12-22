@@ -292,3 +292,19 @@ def test_gui_write_mode_applies_only_on_test_share(root, monkeypatch, tmp_path):
     assert app.current["users"]["RelaxTest"]["pierre"] == "rw"
     assert app.current["users"]["Photos"]["pierre"] == "r"  # jamais touché
     assert list(tmp_path.glob("relaxnas_journal_*.json")) and list(tmp_path.glob("relaxnas_snapshot_*.json"))
+
+
+def test_gui_shows_real_access_through_groups(root):
+    from relaxnas.gui import RelaxNasApp
+
+    snapshot = dict(SNAPSHOT, group_members={"users": ["pierre"]},
+                    share_rights={"Photos": {"pierre": ""}},
+                    share_group_rights={"Photos": {"users": "r"}})
+    app = RelaxNasApp(root)
+    app.load_snapshot(snapshot)
+    app._select("pierre")
+    label = app.share_access["Photos"]
+    assert label.cget("text") == "Accès réel : lecture seule (par le groupe users)"
+    app.share_switches["Photos"]["rw"].select()
+    app._on_toggle("Photos", "rw")  # coché ici : l'accès réel suit, avant application
+    assert label.cget("text") == "Accès réel : lecture et écriture"
