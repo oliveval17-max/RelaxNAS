@@ -418,3 +418,51 @@ def test_gui_authorize_folder_one_by_one(root, monkeypatch):
     assert app.var_authorized.get() is False  # chaque dossier séparément
     app.load_snapshot(FOLDER_SNAPSHOT)
     assert app.authorized_shares == {"RelaxTest"}  # nouvelle lecture : tout est retiré
+
+
+def test_gui_accounts_tab_new_user_and_plan(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, groups={"groups": [
+        {"name": "administrators"}, {"name": "users"}, {"name": "compta"}]},
+        group_members={"administrators": ["Gerant"], "users": ["Alice", "Gerant", "Bob"], "compta": []}))
+    app._on_view("Comptes")
+    root.update_idletasks()
+    assert app.acc_selected == "Alice"
+    app.acc_desc.insert(0, "Compta ")
+    app._acc_on_edit()
+    assert app.lbl_changed.cget("text") == "1 changement prévu"
+
+    app._acc_select(None)
+    app.new_name.insert(0, "marie")
+    app._acc_generate()  # remplit les deux champs, en clair
+    assert app.new_pwd.get() == app.new_pwd2.get() and app.new_pwd.cget("show") == ""
+    app._acc_toggle_show()
+    assert app.new_pwd.cget("show") == "•"
+    app.new_boxes["compta"].set(True)
+    app.new_boxes["administrators"].set(True)  # case verrouillée : ignorée
+    app._acc_add_new()
+    assert app.acc_selected == "marie" and "marie" in app.acc_buttons
+    labels = [c.label() for c in app.account_plan()]
+    assert "Nouveau compte « marie » (activé)" in labels
+    assert "marie : entre dans le groupe compta" in labels
+    assert not any("administrators" in l for l in labels)
+
+    app._acc_select(None)
+    app.new_name.insert(0, "Alice")
+    app.new_pwd.insert(0, "x")
+    app.new_pwd2.insert(0, "x")
+    app._acc_add_new()
+    assert "existe déjà" in app.new_error.cget("text")
+
+
+def test_gui_accounts_admin_switch_locked(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Comptes")
+    app._acc_select("Gerant")
+    root.update_idletasks()
+    assert "Administrateur" in app.acc_main.winfo_children()[0].winfo_children()[1].cget("text")

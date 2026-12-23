@@ -117,6 +117,17 @@ après chaque changement, puis remet le droit de départ. **Rien d'autre ne peut
 modifié** : le code refuse toute autre écriture. Le dossier et le compte doivent être créés
 dans DSM avant l'essai. Il faut taper `OUI` pour lancer l'essai.
 
+### Onglet « Comptes » (v0.4)
+
+Dans l'interface, l'onglet **Comptes** montre la fiche de chaque utilisateur : description,
+e-mail, compte activé ou désactivé, groupes. **« + Nouvel utilisateur »** prépare un compte :
+mot de passe masqué (bouton « Afficher » pour vérifier, « Générer » pour en créer un solide),
+tapé deux fois, jamais enregistré. Tout passe par « Voir les changements prévus », puis, en
+mode écriture, « Appliquer » avec confirmation et mot de passe administrateur ; chaque
+changement est relu sur le NAS. RelaxNAS ne supprime jamais de compte : le retour arrière
+désactive un compte créé. Le groupe `administrators`, la désactivation d'un administrateur et
+celle du compte utilisé par RelaxNAS se règlent dans DSM.
+
 ### Essai des comptes (v0.4, pour les tests)
 
 ```bash
