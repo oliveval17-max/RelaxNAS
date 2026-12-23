@@ -4,7 +4,9 @@ La lecture seule est imposée ici, pas seulement promise : toute méthode
 hors de READ_METHODS est refusée avant le moindre envoi au NAS.
 Exceptions : login/logout sur SYNO.API.Auth et, seulement si le client est en mode
 écriture (write_enabled), le droit d'un compte ou d'un groupe sur un dossier autorisé
-(`writable_shares` du client : les dossiers que l'utilisateur a autorisés un par un).
+(`writable_shares` du client : les dossiers que l'utilisateur a autorisés un par un),
+et, pour l'essai des comptes (v0.4), la création ou la modification du seul compte et
+du seul groupe d'essai (`writable_users`, `writable_groups`, vides par défaut).
 """
 
 from __future__ import annotations
@@ -48,6 +50,15 @@ WRITE_FLAGS = {
     "": {"is_readonly": False, "is_writable": False, "is_deny": False, "is_custom": False},
 }
 
+# v0.4 : essai des comptes. Seuls ce compte et ce groupe peuvent être créés ou modifiés,
+# et seulement avec ces champs. Rien n'est jamais supprimé.
+ESSAI_USER = "relaxessai"
+ESSAI_GROUP = "relaxgroupe"
+USER_API, GROUP_API, MEMBER_API = "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member"
+USER_FIELDS = frozenset({"name", "password", "description", "email", "expired"})
+GROUP_FIELDS = frozenset({"name", "description"})
+EXPIRED_VALUES = ("normal", "now")  # « now » = compte désactivé, comme dans DSM
+
 # Réponse en clair à une demande HTTPS (ex. port 5000) : ce n'est pas un certificat refusé.
 NOT_TLS_MARKS = ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
 
@@ -73,10 +84,13 @@ class ReadOnlyViolation(DsmError):
 
 def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
                     allow_write: bool = False,
-                    shares: frozenset[str] | set[str] = WRITABLE_SHARES) -> None:
+                    shares: frozenset[str] | set[str] = WRITABLE_SHARES,
+                    users: frozenset[str] | set[str] = frozenset(),
+                    groups: frozenset[str] | set[str] = frozenset()) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
         return
-    if allow_write and is_allowed_write(api, method, params or {}, shares):
+    if allow_write and (is_allowed_write(api, method, params or {}, shares)
+                        or is_allowed_account_write(api, method, params or {}, users, groups)):
         return
     if (api, method) in READ_ONLY_EXTRA:
         return
@@ -104,6 +118,34 @@ def is_allowed_write(api: str, method: str, params: dict[str, Any],
             and {k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
 
 
+def _names(value: Any) -> list[str] | None:
+    """Liste de noms, envoyée telle quelle (lot) ou en texte JSON (requête directe)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        return value
+    return None
+
+
+def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
+                             users: frozenset[str] | set[str],
+                             groups: frozenset[str] | set[str]) -> bool:
+    """Vrai seulement pour créer ou modifier un compte ou un groupe autorisé (jamais supprimer)."""
+    if (api, method) in ((USER_API, "create"), (USER_API, "set")):
+        return (params.get("name") in users and set(params) <= USER_FIELDS
+                and params.get("expired", "normal") in EXPIRED_VALUES)
+    if (api, method) in ((GROUP_API, "create"), (GROUP_API, "set")):
+        return params.get("name") in groups and set(params) <= GROUP_FIELDS
+    if (api, method) in ((MEMBER_API, "add"), (MEMBER_API, "remove")):
+        names = _names(params.get("name"))
+        return (params.get("group") in groups and set(params) == {"group", "name"}
+                and names is not None and all(n in users for n in names))
+    return False
+
+
 class DsmClient:
     def __init__(
         self,
@@ -123,6 +165,8 @@ class DsmClient:
         # sur les dossiers autorisés un par un (le dossier d'essai par défaut).
         self.write_enabled = write_enabled
         self.writable_shares: frozenset[str] = WRITABLE_SHARES
+        self.writable_users: frozenset[str] = frozenset()
+        self.writable_groups: frozenset[str] = frozenset()
         self.sid: str | None = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
@@ -214,7 +258,8 @@ class DsmClient:
         if http_method not in TRANSPORTS:
             raise ValueError(f"Transport inconnu : {http_method}")
         check_read_only(api, method, params, allow_write=self.write_enabled,
-                        shares=self.writable_shares)
+                        shares=self.writable_shares, users=self.writable_users,
+                        groups=self.writable_groups)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)

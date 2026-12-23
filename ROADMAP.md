@@ -154,6 +154,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 
 ## v0.4 : comptes, groupes et dossiers
 
+- [ ] Essai `--essai-comptes` (créer, modifier, désactiver un compte ; groupe et membres) sur le DS411 (DSM 6), puis le DS415+ (DSM 7)
 - [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
 - [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
 - [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)

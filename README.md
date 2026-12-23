@@ -117,6 +117,19 @@ après chaque changement, puis remet le droit de départ. **Rien d'autre ne peut
 modifié** : le code refuse toute autre écriture. Le dossier et le compte doivent être créés
 dans DSM avant l'essai. Il faut taper `OUI` pour lancer l'essai.
 
+### Essai des comptes (v0.4, pour les tests)
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --essai-comptes
+```
+
+Crée le compte `relaxessai` (**désactivé dès sa création**) et le groupe `relaxgroupe`,
+change la description et l'e-mail du compte, l'ajoute au groupe puis l'en retire, l'active
+puis le désactive, en relisant le NAS après chaque étape. **Aucun autre compte ni groupe ne
+peut être touché, et rien n'est supprimé** : le code refuse toute autre écriture. Le mot de
+passe du compte d'essai est tapé de façon masquée, jamais enregistré. À la fin, supprimer le
+compte et le groupe dans DSM.
+
 ## L'instantané JSON
 
 Contenu : infos système (modèle, version DSM, nom), utilisateurs (avec état activé/désactivé), groupes, dossiers partagés (avec volume et corbeille), droits utilisateurs et groupes pour chaque dossier (`share_rights`, `share_group_rights`), ACL, services de fichiers, SSH/telnet, auto-block.

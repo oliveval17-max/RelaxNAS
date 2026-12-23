@@ -10,7 +10,7 @@ dist/
 # Instantanés : contiennent des noms d'utilisateurs, ne jamais publier
 relaxnas_snapshot_*.json
 relaxnas_rapport_*.pdf
-relaxnas_essai_ecriture_*.json
+relaxnas_essai_*.json
 relaxnas_diagnostic_*.json
 relaxnas_journal_*.json
 
