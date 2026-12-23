@@ -22,14 +22,17 @@ class Response:
 class FakeNas(DsmClient):
     """Simule DSM : comptes, groupes et membres en mémoire."""
 
-    def __init__(self, *, compound_fails=False, ignore_expired=False):
+    def __init__(self, *, compound_fails=False, ignore_expired=False, no_member_api=False,
+                 refuse_expired_on_create=False):
         super().__init__("nas", scheme="https", verify=False)
         self.users = {"admin": {"name": "admin", "expired": "now"}}
         self.groups = {"administrators": [], "users": []}
         self.sent = []
         self.compound_fails, self.ignore_expired = compound_fails, ignore_expired
+        self.no_member_api, self.refuse_expired_on_create = no_member_api, refuse_expired_on_create
         self._api_cache = {api: {"maxVersion": 1, "minVersion": 1, "path": "entry.cgi"} for api in (
-            "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member", "SYNO.DSM.Info")}
+            "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member", "SYNO.Core.User.Group",
+            "SYNO.DSM.Info")}
 
     def api_info(self, names):
         return self._api_cache
@@ -45,7 +48,12 @@ class FakeNas(DsmClient):
             if method == "list":
                 return {"users": list(self.users.values())}
             if method == "create":
-                self.users[params["name"]] = {k: v for k, v in params.items() if k != "password"}
+                if "passwd_never_expire" not in params:  # comme le DS411 : code 3103 sans ces champs
+                    raise LookupError
+                if self.refuse_expired_on_create and "expired" in params:
+                    raise LookupError
+                self.users[params["name"]] = {"expired": "normal", **{
+                    k: v for k, v in params.items() if k != "password"}}
                 return None
             if method == "set":
                 changes = {k: v for k, v in params.items()
@@ -58,9 +66,18 @@ class FakeNas(DsmClient):
             if method == "create":
                 self.groups[params["name"]] = []
                 return None
+        if api == "SYNO.Core.User.Group" and method == "join":
+            loads = lambda v: json.loads(v) if isinstance(v, str) else v  # noqa: E731
+            for g in loads(params["join_group"]):
+                self.groups[g].append(params["name"])
+            for g in loads(params["leave_group"]):
+                self.groups[g].remove(params["name"])
+            return {"task_id": "t1"}
         if api == "SYNO.Core.Group.Member":
             if method == "list":
                 return {"users": [{"name": n} for n in self.groups[params["group"]]]}
+            if self.no_member_api:
+                raise LookupError
             names = params["name"]
             names = json.loads(names) if isinstance(names, str) else names
             members = self.groups[params["group"]]
@@ -143,3 +160,35 @@ def test_reports_when_nas_ignores_disabling():
     assert result.steps[0].ok is False or "déjà présent" in result.steps[0].note
     assert not all(s.ok for s in result.steps)
     assert result.left_disabled is False
+
+
+def test_falls_back_to_user_group_join_and_creation_without_expired():
+    nas = FakeNas(no_member_api=True, refuse_expired_on_create=True)
+    result = run_accounts_test(nas, "pw", say=lambda _: None)
+    assert all(s.ok for s in result.steps), [s.line() for s in result.steps]
+    assert result.steps[0].variant == "sans-expired" and "désactivé aussitôt" in result.steps[0].note
+    assert result.steps[3].variant == "groupes-du-compte"
+    assert result.left_disabled is True
+
+
+def test_post_sends_booleans_as_lowercase_text():
+    nas = FakeNas(compound_fails=True)
+    run_accounts_test(nas, "pw", say=lambda _: None)
+    create = next(p for t, a, m, p in nas.sent if m == "create" and t == "post" and a == "SYNO.Core.User")
+    assert create["send_password"] == "false" and create["passwd_never_expire"] == "true"
+
+
+@pytest.mark.parametrize("params", [
+    {"name": "relaxessai", "password": "x", "send_password": True},
+    {"name": "relaxessai", "password": "x", "notify_by_email": "true"},
+])
+def test_guard_never_sends_mail(params):
+    assert not is_allowed_account_write("SYNO.Core.User", "create", params, U, G)
+
+
+def test_guard_user_group_join():
+    ok = {"name": "relaxessai", "join_group": '["relaxgroupe"]', "leave_group": "[]"}
+    assert is_allowed_account_write("SYNO.Core.User.Group", "join", ok, U, G)
+    for bad in ({**ok, "join_group": '["administrators"]'}, {**ok, "name": "admin"},
+                {**ok, "join_group": "[]"}):
+        assert not is_allowed_account_write("SYNO.Core.User.Group", "join", bad, U, G)

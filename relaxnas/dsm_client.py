@@ -55,7 +55,11 @@ WRITE_FLAGS = {
 ESSAI_USER = "relaxessai"
 ESSAI_GROUP = "relaxgroupe"
 USER_API, GROUP_API, MEMBER_API = "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member"
-USER_FIELDS = frozenset({"name", "password", "description", "email", "expired"})
+USER_GROUP_API = "SYNO.Core.User.Group"
+USER_FIELDS = frozenset({"name", "password", "description", "email", "expired", "cannot_chg_passwd",
+                         "passwd_never_expire", "notify_by_email", "send_password"})
+# Jamais d'e-mail envoyé par l'essai (ni notification, ni mot de passe).
+NO_MAIL_FIELDS = ("notify_by_email", "send_password")
 GROUP_FIELDS = frozenset({"name", "description"})
 EXPIRED_VALUES = ("normal", "now")  # « now » = compte désactivé, comme dans DSM
 
@@ -118,14 +122,14 @@ def is_allowed_write(api: str, method: str, params: dict[str, Any],
             and {k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
 
 
-def _names(value: Any) -> list[str] | None:
+def _names(value: Any, allow_empty: bool = False) -> list[str] | None:
     """Liste de noms, envoyée telle quelle (lot) ou en texte JSON (requête directe)."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except ValueError:
             return None
-    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+    if isinstance(value, list) and (value or allow_empty) and all(isinstance(v, str) for v in value):
         return value
     return None
 
@@ -136,13 +140,20 @@ def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
     """Vrai seulement pour créer ou modifier un compte ou un groupe autorisé (jamais supprimer)."""
     if (api, method) in ((USER_API, "create"), (USER_API, "set")):
         return (params.get("name") in users and set(params) <= USER_FIELDS
-                and params.get("expired", "normal") in EXPIRED_VALUES)
+                and params.get("expired", "normal") in EXPIRED_VALUES
+                and all(params.get(k, False) in (False, "false") for k in NO_MAIL_FIELDS))
     if (api, method) in ((GROUP_API, "create"), (GROUP_API, "set")):
         return params.get("name") in groups and set(params) <= GROUP_FIELDS
     if (api, method) in ((MEMBER_API, "add"), (MEMBER_API, "remove")):
         names = _names(params.get("name"))
         return (params.get("group") in groups and set(params) == {"group", "name"}
                 and names is not None and all(n in users for n in names))
+    if (api, method) == (USER_GROUP_API, "join"):
+        lists = [_names(params.get(k), allow_empty=True) for k in ("join_group", "leave_group")]
+        if set(params) != {"name", "join_group", "leave_group"} or None in lists:
+            return False
+        listed = lists[0] + lists[1]
+        return params.get("name") in users and bool(listed) and all(g in groups for g in listed)
     return False
 
 

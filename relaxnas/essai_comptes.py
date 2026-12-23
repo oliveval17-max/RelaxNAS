@@ -9,11 +9,12 @@ n'est jamais écrit dans le compte rendu.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
 
-from .dsm_client import (ESSAI_GROUP, ESSAI_USER, GROUP_API, MEMBER_API, USER_API, DsmClient,
-                         DsmError)
+from .dsm_client import (ESSAI_GROUP, ESSAI_USER, GROUP_API, MEMBER_API, USER_API, USER_GROUP_API,
+                         DsmClient, DsmError)
 from .inventory import API_NAMES, SESSION_ERRORS
 
 # Lot d'abord (forme de l'interface DSM), requête directe en secours.
@@ -28,6 +29,7 @@ class Step:
     label: str
     sent: bool = False
     transport: str = ""
+    variant: str = ""
     ok: bool = False
     note: str = ""
     errors: list[str] = field(default_factory=list)
@@ -54,27 +56,43 @@ class Result:
         return asdict(self)
 
 
+# Champs que la bibliothèque synology-api envoie à la création (DSM 6 a refusé sans eux,
+# code 3103) : jamais d'e-mail envoyé.
+FLAGS = {"cannot_chg_passwd": False, "passwd_never_expire": True, "notify_by_email": False,
+         "send_password": False}
+
+Variant = tuple[str, str, str, dict[str, Any]]  # (nom, api, méthode, paramètres)
+
+
 def encode(params: dict[str, Any], transport: str) -> dict[str, Any]:
-    """En requête directe, les listes partent en texte JSON ; dans un lot, telles quelles."""
+    """En requête directe, listes en texte JSON et booléens en true/false ; dans un lot, tels quels."""
     if transport == "compound":
         return dict(params)
-    return {k: json.dumps(v) if isinstance(v, list) else v for k, v in params.items()}
+    return {k: json.dumps(v) if isinstance(v, (list, bool)) else v for k, v in params.items()}
 
 
-def send(client: DsmClient, api: str, method: str, params: dict[str, Any], step: Step) -> bool:
-    version = client.best_version(api, 1) or 1
-    for transport in TRANSPORTS:
-        try:
-            client.call(api, method, version=version, params=encode(params, transport),
-                        http_method=transport)
-        except DsmError as exc:
-            step.errors.append(f"{transport} : {exc}" + (f" [code {exc.code}]" if exc.code else ""))
-            if exc.code in SESSION_ERRORS or exc.kind is not None:
-                raise
-            continue
-        step.sent, step.transport = True, transport
-        return True
+def send(client: DsmClient, variants: list[Variant], step: Step) -> bool:
+    """Essaie chaque forme, en lot puis en requête directe ; garde la première acceptée."""
+    for name, api, method, params in variants:
+        version = client.best_version(api, 1) or 1
+        for transport in TRANSPORTS:
+            try:
+                client.call(api, method, version=version, params=encode(params, transport),
+                            http_method=transport)
+            except DsmError as exc:
+                step.errors.append(f"{name}/{transport} : code {exc.code}" if exc.code
+                                   else f"{name}/{transport} : {exc}")
+                if exc.code in SESSION_ERRORS or exc.kind is not None:
+                    raise
+                continue
+            step.sent, step.transport, step.variant = True, transport, name
+            return True
     return False
+
+
+def user_set(fields: dict[str, Any]) -> list[Variant]:
+    base = {"name": ESSAI_USER, **fields}
+    return [("simple", USER_API, "set", base), ("complet", USER_API, "set", {**FLAGS, **base})]
 
 
 def read_user(client: DsmClient) -> dict[str, Any] | None:
@@ -101,6 +119,17 @@ def members(client: DsmClient) -> list[str]:
     data = client.call(MEMBER_API, "list", version=client.best_version(MEMBER_API, 1) or 1,
                        params={"group": ESSAI_GROUP, "offset": 0, "limit": -1})
     return [u.get("name") if isinstance(u, dict) else str(u) for u in (data or {}).get("users", [])]
+
+
+def wait_members(client: DsmClient, wanted: bool, tries: int = 6, pause: float = 1.0) -> bool:
+    """La forme « groupes du compte » est traitée en tâche de fond par DSM : on relit quelques fois."""
+    inside = ESSAI_USER in members(client)
+    for _ in range(tries - 1):
+        if inside == wanted:
+            break
+        time.sleep(pause)
+        inside = ESSAI_USER in members(client)
+    return inside
 
 
 def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], None] = print) -> Result:
@@ -130,11 +159,23 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
     s = step(f"Créer le compte « {ESSAI_USER} », désactivé")
     if read_user(client) is not None:
         s.ok, s.note = True, "déjà présent : création non essayée"
-    elif send(client, USER_API, "create", {"name": ESSAI_USER, "password": password,
-                                           "description": DESCRIPTION, "expired": "now"}, s):
+    else:
+        base = {"name": ESSAI_USER, "password": password, "description": DESCRIPTION, "email": ""}
+        variants: list[Variant] = [
+            ("complet", USER_API, "create", {**base, **FLAGS, "expired": "now"}),
+            ("simple", USER_API, "create", {**base, "expired": "now"}),
+            # Dernier recours : créé sans « expired », désactivé juste après (ci-dessous).
+            ("sans-expired", USER_API, "create", {**base, **FLAGS}),
+        ]
+        send(client, variants, s)
         user = read_user(client)
+        if s.sent and user is not None and not disabled(user):
+            send(client, user_set({"expired": "now"}), Step("désactivation"))
+            user = read_user(client)
+            s.note = "créé actif, désactivé aussitôt ; "
+    if s.sent:
         s.ok = user is not None and disabled(user)
-        s.note = "présent et désactivé" if s.ok else (
+        s.note += "présent et désactivé" if s.ok else (
             "« absent »" if user is None else f"« expired = {user.get('expired')} »")
     done(s)
     if read_user(client) is None:
@@ -143,8 +184,7 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
 
     # 2. Description et e-mail.
     s = step("Changer la description et l'e-mail")
-    if send(client, USER_API, "set", {"name": ESSAI_USER, "description": NEW_DESCRIPTION,
-                                      "email": NEW_EMAIL}, s):
+    if send(client, user_set({"description": NEW_DESCRIPTION, "email": NEW_EMAIL, "expired": "now"}), s):
         user = read_user(client) or {}
         s.ok = user.get("description") == NEW_DESCRIPTION and user.get("email") == NEW_EMAIL
         s.note = (f"« {user.get('description')} », « {user.get('email')} »"
@@ -156,7 +196,7 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
     s = step(f"Créer le groupe « {ESSAI_GROUP} »")
     if group_exists(client):
         s.ok, s.note = True, "déjà présent : création non essayée"
-    elif send(client, GROUP_API, "create", {"name": ESSAI_GROUP, "description": DESCRIPTION}, s):
+    elif send(client, [("simple", GROUP_API, "create", {"name": ESSAI_GROUP, "description": DESCRIPTION})], s):
         s.ok = group_exists(client)
         s.note = "présent" if s.ok else "« absent »"
     done(s)
@@ -166,10 +206,14 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
     for method, wanted, label in (("add", True, "Ajouter le compte au groupe"),
                                   ("remove", False, "Retirer le compte du groupe")):
         s = step(label)
+        moves = ([ESSAI_GROUP], []) if wanted else ([], [ESSAI_GROUP])
+        variants = [("membres", MEMBER_API, method, {"group": ESSAI_GROUP, "name": [ESSAI_USER]}),
+                    ("groupes-du-compte", USER_GROUP_API, "join",
+                     {"name": ESSAI_USER, "join_group": moves[0], "leave_group": moves[1]})]
         if not has_group:
             s.note = "groupe d'essai absent"
-        elif send(client, MEMBER_API, method, {"group": ESSAI_GROUP, "name": [ESSAI_USER]}, s):
-            inside = ESSAI_USER in members(client)
+        elif send(client, variants, s):
+            inside = wait_members(client, wanted)
             s.ok = inside == wanted
             if not s.ok:
                 s.note = "« membre »" if inside else "« pas membre »"
@@ -178,7 +222,7 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
     # 6 et 7. Activer puis désactiver.
     for value, label in (("normal", "Activer le compte"), ("now", "Désactiver le compte")):
         s = step(label)
-        if send(client, USER_API, "set", {"name": ESSAI_USER, "expired": value}, s):
+        if send(client, user_set({"expired": value}), s):
             user = read_user(client)
             s.ok = disabled(user) == (value == "now")
             if not s.ok:
@@ -188,7 +232,7 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
     # Sécurité : le compte d'essai doit finir désactivé.
     try:
         if not disabled(read_user(client)):
-            send(client, USER_API, "set", {"name": ESSAI_USER, "expired": "now"}, Step("sécurité"))
+            send(client, user_set({"expired": "now"}), Step("sécurité"))
         result.left_disabled = disabled(read_user(client))
     except DsmError:
         result.left_disabled = False
