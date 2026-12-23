@@ -48,7 +48,8 @@ def test_changes_from_matrices_include_groups():
 
 
 def test_refusals():
-    assert refusal(Change("VD3E", "users", "a", "", "rw")) == "hors du dossier d'essai"
+    assert refusal(Change("VD3E", "users", "a", "", "rw")) == "dossier non autorisé"
+    assert refusal(Change("VD3E", "users", "a", "", "rw"), {"VD3E"}) == ""
     assert "personnalisé" in refusal(Change("RelaxTest", "users", "a", "custom", "rw"))
     assert refusal(Change("RelaxTest", "users", "a", "deny", "r")) == ""
 

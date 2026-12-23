@@ -298,7 +298,7 @@ def test_gui_write_mode_applies_only_on_test_share(root, monkeypatch, tmp_path):
     text = gui.ctk.CTkTextbox(win)
     allowed = app._write_section(win, text)
     assert [c.share for c in allowed] == ["RelaxTest"]
-    assert "hors du dossier d'essai" in text.get("1.0", "end")
+    assert "dossier non autorisé" in text.get("1.0", "end")
 
     nas = Nas({("RelaxTest", "local_user", "pierre"): ""})
     nas.api_info = lambda names: {}
@@ -388,3 +388,33 @@ def test_gui_verified_by_me(root):
     assert next(f for f in app.findings if f.id == target.id).status == "verified"
     app._toggle_verified(next(f for f in app.findings if f.id == target.id))
     assert next(f for f in app.findings if f.id == target.id).status == target.status
+
+
+def test_gui_authorize_folder_one_by_one(root, monkeypatch):
+    from relaxnas import gui
+
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app.var_write.set(True)
+    app._on_write_mode()
+    app._on_mode("Par dossier")
+    assert app.folder == "Compta" and app.var_authorized.get() is False
+    app.desired["groups"]["Compta"]["users"] = ""
+    win = gui.ctk.CTkToplevel(root)
+    assert app._write_section(win, gui.ctk.CTkTextbox(win)) == []  # pas encore autorisé
+
+    monkeypatch.setattr(gui.messagebox, "askyesno", lambda *a: False)
+    app.var_authorized.set(True)
+    app._on_authorize()  # refusé dans la fenêtre de confirmation
+    assert "Compta" not in app.authorized_shares and app.var_authorized.get() is False
+
+    monkeypatch.setattr(gui.messagebox, "askyesno", lambda *a: True)
+    app.var_authorized.set(True)
+    app._on_authorize()
+    assert "Compta" in app.authorized_shares
+    assert [c.share for c in app._write_section(win, gui.ctk.CTkTextbox(win))] == ["Compta"]
+
+    app._select_folder("VD3E")
+    assert app.var_authorized.get() is False  # chaque dossier séparément
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    assert app.authorized_shares == {"RelaxTest"}  # nouvelle lecture : tout est retiré

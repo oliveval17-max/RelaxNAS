@@ -163,3 +163,14 @@ def test_cli_needs_explicit_oui(monkeypatch, tmp_path, capsys):
     assert run_write_test(nas, tmp_path) == 0
     report = json.loads(next(tmp_path.glob("relaxnas_essai_ecriture_*.json")).read_text(encoding="utf-8"))
     assert report["restored"] and all(step["ok"] for step in report["steps"])
+
+
+def test_client_writes_only_on_authorized_shares():
+    nas = FakeNas()
+    nas.write_enabled = True
+    with pytest.raises(ReadOnlyViolation):
+        nas.set_share_right("VD3E", "local_user", "relaxtest", "rw", 1)
+    nas.writable_shares = frozenset({"VD3E"})
+    nas.set_share_right("VD3E", "local_user", "relaxtest", "rw", 1)  # autorisé : envoyé
+    with pytest.raises(ReadOnlyViolation):
+        nas.set_share_right("RelaxTest", "local_user", "relaxtest", "rw", 1)

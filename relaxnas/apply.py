@@ -4,8 +4,8 @@ Déroulé imposé : liste des changements → confirmation (dans l'interface) �
 l'état avant → application un par un → relecture après chacun → arrêt au premier
 écart → journal. Le retour arrière remet les droits d'avant, de la même façon.
 
-Seuls les dossiers de WRITABLE_SHARES peuvent être modifiés (pour l'instant le dossier
-d'essai) ; un droit « personnalisé » n'est jamais touché.
+Seuls les dossiers autorisés un par un par l'utilisateur peuvent être modifiés
+(client.writable_shares) ; un droit « personnalisé » n'est jamais touché.
 """
 
 from __future__ import annotations
@@ -62,10 +62,10 @@ def changes_from(current: dict[str, dict[str, dict[str, str]]],
     return sorted(changes, key=lambda c: rank.get(c.after, 0) < rank.get(c.before, 0))
 
 
-def refusal(change: Change) -> str:
+def refusal(change: Change, allowed: frozenset[str] | set[str] = WRITABLE_SHARES) -> str:
     """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
-    if change.share not in WRITABLE_SHARES:
-        return "hors du dossier d'essai"
+    if change.share not in allowed:
+        return "dossier non autorisé"
     if "custom" in (change.before, change.after):
         return "droit personnalisé : à changer dans DSM"
     if change.after not in SIMPLE_RIGHTS:
@@ -94,7 +94,7 @@ def apply_changes(client: DsmClient, changes: list[Change],
     """Applique un par un, relit après chacun, s'arrête au premier écart. Renvoie la liste."""
     version = client.best_version(PERMISSION_API, 1)
     for index, change in enumerate(changes):
-        reason = refusal(change)
+        reason = refusal(change, client.writable_shares)
         if reason or version is None:
             change.status, change.error = "échec", reason or f"API {PERMISSION_API} absente"
         else:
