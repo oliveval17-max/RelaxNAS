@@ -22,7 +22,7 @@ from typing import Any
 import customtkinter as ctk
 
 from . import verified
-from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
+from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from . import accounts
 from .accounts import AccountChange
@@ -533,8 +533,9 @@ class RelaxNasApp(AccountsView):
         self.entities = {
             "users": [u["name"] for u in users if u.get("name")]
             or sorted({n for m in self.current["users"].values() for n in m}),
-            "groups": [g["name"] for g in groups if g.get("name")]
-            or sorted({n for m in self.current["groups"].values() for n in m}),
+            "groups": [n for n in ([g["name"] for g in groups if g.get("name")]
+                                   or sorted({n for m in self.current["groups"].values() for n in m}))
+                       if n not in SYSTEM_GROUPS],  # groupes internes de DSM : masqués
         }
         self.shares = [s for s in (snapshot.get("shares", {}) or {}).get("shares", []) if s.get("name")]
         self.findings = verified.apply(snapshot, run_audit(snapshot))

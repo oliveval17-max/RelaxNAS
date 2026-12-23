@@ -15,6 +15,7 @@ import customtkinter as ctk
 
 from .accounts import (AUTO_GROUP, PROTECTED_GROUP, Account, AccountChange, account_changes,
                        accounts_from, check_new_user, generate_password, members_from, refusal)
+from .audit import SYSTEM_GROUPS
 from .textes import accord, nb
 
 NEW = None  # sélection « Nouvel utilisateur »
@@ -32,8 +33,8 @@ class AccountsView:
         self.acc_wanted = {g: set(n) for g, n in self.acc_members.items()}
         self.acc_passwords: dict[str, str] = {}
         groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
-        self.acc_groups = [g["name"] for g in groups if isinstance(g, dict) and g.get("name")] \
-            or sorted(self.acc_members)
+        self.acc_groups = [n for n in ([g["name"] for g in groups if isinstance(g, dict) and g.get("name")]
+                                       or sorted(self.acc_members)) if n not in SYSTEM_GROUPS]
         active = [n for n, a in self.acc_current.items() if a.enabled]
         self.acc_selected = (active or list(self.acc_current) or [NEW])[0]
 
