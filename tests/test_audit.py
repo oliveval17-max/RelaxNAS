@@ -408,3 +408,15 @@ def test_auto_update_dsm7_recommended():
     snap["security"]["upgrade"] = {"autoupdate_type": "hotfix-security", "smart_nano_enabled": True}
     f = by_id(run_audit(snap))["auto_update"]
     assert f.status == "ok" and "recommandé" in f.detail
+
+
+def test_http_group_only_reported_when_a_person_is_inside():
+    from relaxnas.audit import check_system_groups
+
+    snap = {"users": {"users": [{"name": "Alice"}, {"name": "Bob"}]},
+            "group_members": {"http": [], "users": ["Alice", "Bob"]}}
+    assert check_system_groups(snap) == []
+    assert check_system_groups({"users": snap["users"]}) == []  # membres non lus : rien
+    snap["group_members"]["http"] = ["Bob", "http"]  # « http » n'est pas une personne
+    (finding,) = check_system_groups(snap)
+    assert finding.status == "warn" and "Bob" in finding.detail and "http :" in finding.detail

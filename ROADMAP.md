@@ -155,9 +155,11 @@ Aucune écriture, seulement de la lecture et des recommandations.
 ## v0.4 : comptes, groupes et dossiers
 
 - [x] Essai `--essai-comptes` sur le DS411 (DSM 6.2.4, 23/12/2026) : 7 étapes sur 7 ; mot de passe trop simple refusé (codes 3121 / 3103), message clair
-- [ ] Même essai sur le DS415+ (DSM 7)
+- [x] Même essai sur le DS415+ (DSM 7.1.1, 23/12/2026) : 7 étapes sur 7, mêmes requêtes
 - [x] Onglet « Comptes » : fiche de chaque utilisateur (description, e-mail, activé / désactivé, groupes) et formulaire « Nouvel utilisateur » (mot de passe masqué avec « Afficher » et « Générer », tapé deux fois) ; plan, confirmation, relecture, journal, retour arrière
-- [ ] Onglet « Comptes » essayé sur le DS415+ (DSM 7), puis le DS411 (DSM 6)
+- [x] Onglet « Comptes » essayé sur le DS415+ (DSM 7.1.1, 23/12/2026) : nouveau compte avec « Générer », ajout à un groupe, vérifié dans DSM, retour arrière (sortie du groupe, compte désactivé)
+- [x] Groupe système http masqué (comptes et droits) ; le bilan signale une personne qui en ferait partie
+- [ ] Onglet « Comptes » essayé sur le DS411 (DSM 6)
 - [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
 - [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
 - [ ] En cochant « 2FA » : afficher les conseils pour ne pas se bloquer (compte administrateur de secours, mot de passe sur papier, adresse mail de secours) et proposer de créer le compte de secours s'il n'y a qu'un seul administrateur

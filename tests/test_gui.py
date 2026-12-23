@@ -466,3 +466,13 @@ def test_gui_accounts_admin_switch_locked(root):
     app._acc_select("Gerant")
     root.update_idletasks()
     assert "Administrateur" in app.acc_main.winfo_children()[0].winfo_children()[1].cget("text")
+
+
+def test_gui_hides_http_group(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, groups={"groups": [
+        {"name": "administrators"}, {"name": "http"}, {"name": "users"}]}))
+    assert "http" not in app.entities["groups"] and "http" not in app.acc_groups
+    assert "administrators" in app.acc_groups  # reste visible (verrouillé) : on voit qui est admin

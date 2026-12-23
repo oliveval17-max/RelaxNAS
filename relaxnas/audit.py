@@ -118,6 +118,8 @@ MENU_PATHS: dict[str, tuple[str, str]] = {
                       P + "Utilisateur et groupe → Utilisateur → sélectionner « guest » → Modifier → « Désactiver ce compte »"),
     "admin_count": (P + "Groupe → administrators → « Modifier les membres »",
                     P + "Utilisateur et groupe → Groupe → administrators → Modifier → Membres"),
+    "http_members": (P + "Groupe → http → « Modifier les membres »",
+                     P + "Utilisateur et groupe → Groupe → http → Modifier → Membres"),
     "2fa": (P + "Utilisateur → Avancé → Vérification en 2 étapes",
             P + "Sécurité → Compte → Authentification à 2 facteurs"),
     "account_protection": (P + "Sécurité → Compte → Protection du compte",
@@ -252,6 +254,27 @@ def check_admin_count(snapshot: dict) -> Finding:
     return Finding("admin_count", "accounts", "Nombre d'administrateurs", "warn", detail,
                    advice="Garder un ou deux administrateurs ; les autres peuvent être de simples utilisateurs.",
                    help=help_text, where=where)
+
+
+SYSTEM_GROUPS = ("http",)  # groupes internes de DSM : on n'y met personne
+
+
+def check_system_groups(snapshot: dict) -> list[Finding]:
+    """Signale seulement l'anomalie : une vraie personne dans le groupe http."""
+    members = snapshot.get("group_members")
+    if not isinstance(members, dict):
+        return []
+    users = _users(snapshot)
+    found = sorted(n for g in SYSTEM_GROUPS for n in (members.get(g) or []) if n in users)
+    if not found:
+        return []
+    return [Finding(
+        "http_members", "accounts", "Groupe http (serveur web)", "warn",
+        f"{nb(len(found), 'personne')} dans le groupe http : {', '.join(found)}.",
+        advice="Retirer ces personnes du groupe http : elles n'en ont pas besoin.",
+        help=("Le groupe http est un groupe interne de DSM, réservé au serveur web du NAS "
+              "(Web Station, applications web). Une vraie personne n'a rien à y faire : elle "
+              "hériterait des droits du serveur web."))]
 
 
 def check_2fa(snapshot: dict) -> Finding:
@@ -935,6 +958,7 @@ def run_audit(snapshot: dict) -> list[Finding]:
         check_builtin_account(snapshot, "admin"),
         check_builtin_account(snapshot, "guest"),
         check_admin_count(snapshot),
+        *check_system_groups(snapshot),
         check_2fa(snapshot),
         check_password_policy(snapshot),
         check_password_expiry(snapshot),
