@@ -37,6 +37,7 @@ def test_gui_matrix_and_plan(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(SNAPSHOT)
+    app._on_view("Droits des dossiers")
     root.update_idletasks()
     assert app.disabled_users == {"admin"}
     assert not is_disabled({"expired": "normal"})
@@ -59,6 +60,7 @@ def test_change_nas_then_back_keeps_changes(root):
     app = RelaxNasApp(root)
     app.last_login = {"host": "192.168.1.6", "port": "", "user": "admin_tool", "https": True, "insecure": True}
     app.load_snapshot(SNAPSHOT)
+    app._on_view("Droits des dossiers")
     app._select("pierre")
     app.share_switches["Photos"]["rw"].toggle()
     app._change_nas()
@@ -76,6 +78,7 @@ def test_gui_security_tab(root):
     snapshot = dict(SNAPSHOT, terminal={"enable_ssh": False, "enable_telnet": True})
     app = RelaxNasApp(root)
     app.load_snapshot(snapshot)
+    app._on_view("Droits des dossiers")
     app._on_view("Bilan de sécurité")
     root.update_idletasks()
     assert app.view == "security"
@@ -158,6 +161,7 @@ def test_help_window_and_wording(root):
     assert win.winfo_exists()
     win.destroy()
     app.load_snapshot(SNAPSHOT)
+    app._on_view("Droits des dossiers")
     root.update_idletasks()
     assert "(s)" not in app.lbl_changed.cget("text")
     app._on_view("Bilan de sécurité")
@@ -173,6 +177,7 @@ def test_gui_saves_report(root, monkeypatch, tmp_path):
     monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text: shown.append(title))
     app = gui.RelaxNasApp(root)
     app.load_snapshot(SNAPSHOT)
+    app._on_view("Droits des dossiers")
     app._on_view("Bilan de sécurité")
 
     monkeypatch.setattr(gui.filedialog, "asksaveasfilename", lambda **kw: "")
@@ -254,6 +259,8 @@ def test_gui_opens_first_active_account_and_names_the_real_button(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(SNAPSHOT)  # « admin », désactivé, est le premier de la liste
+    assert app.view == "accounts" and app.acc_selected == "pierre"  # premier onglet : Comptes
+    app._on_view("Droits des dossiers")
     assert app.selected == "pierre"
     app._on_kind("Groupes")
     assert app.selected == "users"
@@ -268,6 +275,7 @@ def test_gui_locks_refusal_and_custom_rights(root):
     snapshot = dict(SNAPSHOT, share_rights={"Photos": {"pierre": "deny"}})
     app = RelaxNasApp(root)
     app.load_snapshot(snapshot)
+    app._on_view("Droits des dossiers")
     app._select("pierre")
     root.update_idletasks()
     boxes = app.share_switches["Photos"]
@@ -286,6 +294,7 @@ def test_gui_write_mode_applies_only_on_test_share(root, monkeypatch, tmp_path):
                     share_rights={"Photos": {"pierre": "r"}, "RelaxTest": {"pierre": ""}})
     app = gui.RelaxNasApp(root)
     app.load_snapshot(snapshot)
+    app._on_view("Droits des dossiers")
     app.endpoint = {"host": "nas", "port": 5001, "scheme": "https", "verify": False, "account": "bob"}
     assert app.var_write.get() is False and "lecture seule" in root.title()
 
@@ -321,6 +330,7 @@ def test_gui_shows_real_access_through_groups(root):
                     share_group_rights={"Photos": {"users": "r"}})
     app = RelaxNasApp(root)
     app.load_snapshot(snapshot)
+    app._on_view("Droits des dossiers")
     app._select("pierre")
     label = app.share_access["Photos"]
     assert label.cget("text") == "Accès réel : lecture seule (par le groupe users)"
@@ -345,6 +355,7 @@ def test_gui_folder_view_restricts_with_choice_a(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
     app._on_mode("Par dossier")
     assert app.mode == "folder" and app.folder == "Compta"
     assert app.lbl_title.cget("text") == "Qui a accès à Compta"
@@ -367,6 +378,7 @@ def test_gui_links_between_the_two_doors(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
     assert app.mode == "person" and app.selected == "Alice"
     app._select_folder("Photos")  # clic sur le nom du dossier
     assert app.mode == "folder" and app.folder == "Photos"
@@ -380,6 +392,7 @@ def test_gui_verified_by_me(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(SNAPSHOT)
+    app._on_view("Droits des dossiers")
     target = next((f for f in app.findings if f.status in ("warn", "unknown")), None)
     if target is None:
         pytest.skip("aucun point à vérifier dans ces données")
@@ -395,6 +408,7 @@ def test_gui_authorize_folder_one_by_one(root, monkeypatch):
 
     app = gui.RelaxNasApp(root)
     app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
     app.var_write.set(True)
     app._on_write_mode()
     app._on_mode("Par dossier")
@@ -417,6 +431,7 @@ def test_gui_authorize_folder_one_by_one(root, monkeypatch):
     app._select_folder("Photos")
     assert app.var_authorized.get() is False  # chaque dossier séparément
     app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
     assert app.authorized_shares == {"RelaxTest"}  # nouvelle lecture : tout est retiré
 
 
@@ -462,6 +477,7 @@ def test_gui_accounts_admin_switch_locked(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
     app._on_view("Comptes")
     app._acc_select("Gerant")
     root.update_idletasks()

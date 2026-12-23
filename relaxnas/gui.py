@@ -72,7 +72,8 @@ SPECIAL_RIGHTS = {
                "Des droits fins ont été réglés dans DSM (case « Personnalisé »). RelaxNAS ne les "
                "modifie pas, pour ne rien casser : à changer dans DSM si besoin."),
 }
-VIEWS = {"rights": "Droits des dossiers", "accounts": "Comptes", "security": "Bilan de sécurité"}
+# Ordre d'un débutant : qui (comptes), puis qui a accès à quoi (droits), puis vérifier (bilan).
+VIEWS = {"accounts": "Comptes", "rights": "Droits des dossiers", "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
 MODES = {"person": "Par personne", "folder": "Par dossier"}
 
@@ -203,7 +204,7 @@ class RelaxNasApp(AccountsView):
         self.entity_buttons: dict[str, ctk.CTkButton] = {}
         self.share_switches: dict[str, dict[str, ctk.CTkCheckBox]] = {}
         self.last_login: dict[str, Any] = {}
-        self.view = "rights"
+        self.view = "accounts"
         self.guard = LoginGuard()
         self.connection_note = ""
         self.findings: list = []
