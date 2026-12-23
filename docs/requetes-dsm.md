@@ -82,3 +82,25 @@ qui a marché (lot ou requête directe) et ce que le NAS a relu.
   de l'interface (`SYNO.Core.Share` `set`) n'est **pas nécessaire**.
 - Droit de départ remis et vérifié.
 - Même essai réussi sur le DS411 (DSM 6.2.4 Update 9, Windows 11) le 22/12/2026 : 4 droits sur 4, par le lot seul.
+
+## Comptes et groupes : `--essai-comptes` (v0.4)
+
+**Vérifié le 23/12/2026** sur le DS411 (DSM 6.2.4-25556 Update 9, Windows 11) : 7 étapes
+sur 7, chaque fois par le lot (compound) seul, relues sur le NAS et confirmées dans DSM.
+
+| Étape | Requête | Paramètres |
+|---|---|---|
+| Créer le compte, désactivé | `SYNO.Core.User` `create` v1 | `name`, `password`, `description`, `email`, `expired: "now"`, `cannot_chg_passwd: false`, `passwd_never_expire: true`, `notify_by_email: false`, `send_password: false` |
+| Description et e-mail | `SYNO.Core.User` `set` v1 | `name`, `description`, `email`, `expired` (seulement les champs changés suffisent) |
+| Activer / désactiver | `SYNO.Core.User` `set` v1 | `name`, `expired: "normal"` ou `"now"` |
+| Créer le groupe | `SYNO.Core.Group` `create` v1 | `name`, `description` |
+| Ajouter / retirer un membre | `SYNO.Core.Group.Member` `add` / `remove` v1 | `group`, `name: ["compte"]` (liste) |
+
+- Le mot de passe part en clair **dans la connexion HTTPS** : le chiffrement que fait la page
+  web de DSM n'est pas nécessaire.
+- **Mot de passe trop simple** (ex. « 1234 », règle « refuser les mots de passe faibles »
+  active) : refusé avec le code **3121** (lot) ou **3103** (requête directe), pour toutes
+  les formes. RelaxNAS l'affiche comme « Mot de passe refusé : il ne respecte pas les règles
+  de mot de passe du NAS ».
+- La forme `SYNO.Core.User.Group` `join` (tâche de fond) reste en secours, non essayée.
+- Rien n'est supprimé par RelaxNAS : compte et groupe d'essai supprimés à la main dans DSM.

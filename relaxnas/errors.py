@@ -39,9 +39,19 @@ GENERIC_ERRORS = {
 }
 
 
+# Comptes (SYNO.Core.User) : relevé sur le DS411 (DSM 6.2.4) le 23/12/2026. Un mot de passe
+# trop simple est refusé par les règles du NAS : 3121 en lot, 3103 en requête directe.
+USER_API = "SYNO.Core.User"
+PASSWORD_REFUSED = ("Mot de passe refusé : il ne respecte pas les règles de mot de passe du NAS "
+                    "(longueur, majuscules, chiffres, caractères spéciaux, mots de passe faibles…)")
+USER_ERRORS = {3121: PASSWORD_REFUSED, 3103: PASSWORD_REFUSED}
+
+
 def friendly_error(code: int, api: str | None = None, default: str = "Erreur DSM") -> str:
     if api == AUTH_API and code in AUTH_ERRORS:
         return AUTH_ERRORS[code]
+    if api == USER_API and code in USER_ERRORS:
+        return f"{USER_ERRORS[code]} (code {code})"
     if code in GENERIC_ERRORS:
         return GENERIC_ERRORS[code]
     if code == 403:
