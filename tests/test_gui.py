@@ -331,12 +331,12 @@ def test_gui_shows_real_access_through_groups(root):
 
 FOLDER_SNAPSHOT = dict(
     SNAPSHOT,
-    users={"users": [{"name": n} for n in ("Arzu", "Gardien", "Olivier")]},
+    users={"users": [{"name": n} for n in ("Alice", "Gerant", "Bob")]},
     groups={"groups": [{"name": "administrators"}, {"name": "users"}]},
-    group_members={"administrators": ["Gardien"], "users": ["Arzu", "Gardien", "Olivier"]},
-    shares={"shares": [{"name": "Compta"}, {"name": "VD3E"}]},
-    share_rights={"Compta": {}, "VD3E": {}},
-    share_group_rights={"Compta": {"administrators": "rw", "users": "r"}, "VD3E": {"users": "rw"}},
+    group_members={"administrators": ["Gerant"], "users": ["Alice", "Gerant", "Bob"]},
+    shares={"shares": [{"name": "Compta"}, {"name": "Photos"}]},
+    share_rights={"Compta": {}, "Photos": {}},
+    share_group_rights={"Compta": {"administrators": "rw", "users": "r"}, "Photos": {"users": "rw"}},
 )
 
 
@@ -348,16 +348,16 @@ def test_gui_folder_view_restricts_with_choice_a(root):
     app._on_mode("Par dossier")
     assert app.mode == "folder" and app.folder == "Compta"
     assert app.lbl_title.cget("text") == "Qui a accès à Compta"
-    gardien = app.people_switches["Gardien"]
+    gardien = app.people_switches["Gerant"]
     assert gardien["r"].cget("state") == "disabled"  # administrateur verrouillé
-    assert app.people_notes["Gardien"].cget("text") == "administrateur"
+    assert app.people_notes["Gerant"].cget("text") == "administrateur"
 
-    app.people_switches["Arzu"]["r"].deselect()
-    app._on_person_toggle("Arzu", "r")  # Arzu n'a plus accès à Compta
+    app.people_switches["Alice"]["r"].deselect()
+    app._on_person_toggle("Alice", "r")  # Alice n'a plus accès à Compta
     assert app.desired["groups"]["Compta"]["users"] == ""
-    assert app.desired["users"]["Compta"]["Olivier"] == "r"  # Olivier garde son accès
-    assert app.people_access["Arzu"].cget("text") == "Accès réel : aucun"
-    assert app.people_access["Olivier"].cget("text") == "Accès réel : lecture seule"
+    assert app.desired["users"]["Compta"]["Bob"] == "r"  # Bob garde son accès
+    assert app.people_access["Alice"].cget("text") == "Accès réel : aucun"
+    assert app.people_access["Bob"].cget("text") == "Accès réel : lecture seule"
     labels = [a["label"] for a in app.plan_actions()]
     assert any("groupe users" in label for label in labels) and len(labels) == 2
 
@@ -367,12 +367,12 @@ def test_gui_links_between_the_two_doors(root):
 
     app = RelaxNasApp(root)
     app.load_snapshot(FOLDER_SNAPSHOT)
-    assert app.mode == "person" and app.selected == "Arzu"
-    app._select_folder("VD3E")  # clic sur le nom du dossier
-    assert app.mode == "folder" and app.folder == "VD3E"
-    app._select("Olivier", "users")  # clic sur le nom de la personne
-    assert app.mode == "person" and app.selected == "Olivier"
-    assert app.lbl_title.cget("text") == "Ce que peut ouvrir Olivier"
+    assert app.mode == "person" and app.selected == "Alice"
+    app._select_folder("Photos")  # clic sur le nom du dossier
+    assert app.mode == "folder" and app.folder == "Photos"
+    app._select("Bob", "users")  # clic sur le nom de la personne
+    assert app.mode == "person" and app.selected == "Bob"
+    assert app.lbl_title.cget("text") == "Ce que peut ouvrir Bob"
 
 
 def test_gui_verified_by_me(root):
@@ -414,7 +414,7 @@ def test_gui_authorize_folder_one_by_one(root, monkeypatch):
     assert "Compta" in app.authorized_shares
     assert [c.share for c in app._write_section(win, gui.ctk.CTkTextbox(win))] == ["Compta"]
 
-    app._select_folder("VD3E")
+    app._select_folder("Photos")
     assert app.var_authorized.get() is False  # chaque dossier séparément
     app.load_snapshot(FOLDER_SNAPSHOT)
     assert app.authorized_shares == {"RelaxTest"}  # nouvelle lecture : tout est retiré

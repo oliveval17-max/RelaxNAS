@@ -12,7 +12,7 @@ from tests.test_audit import BASE
 
 def ipv6_snapshot():
     snap = copy.deepcopy(BASE)
-    snap["dsm_info"].update(hostname="DS411VD3E", model="DS411")
+    snap["dsm_info"].update(hostname="NAS-ESSAI", model="DS411")
     snap["terminal"]["enable_telnet"] = True  # un point risqué
     snap["security"]["firewall"]["enable_firewall"] = False  # un point à améliorer
     return snap
@@ -29,7 +29,7 @@ def test_mark_apply_and_unmark(relaxnas_home):
     result = {f.id: f for f in verified.apply(snap, run_audit(snap))}
     assert result[target.id].status == "verified" and result[target.id].verified_on
     stored = json.loads((relaxnas_home / "verifications.json").read_text(encoding="utf-8"))
-    assert "DS411VD3E|DS411|" in stored
+    assert "NAS-ESSAI|DS411|" in stored
     verified.unmark(snap, target.id)
     assert {f.id: f for f in verified.apply(snap, run_audit(snap))}[target.id].status == "warn"
 

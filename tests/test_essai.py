@@ -74,7 +74,7 @@ def entry(**flags):
 
 
 @pytest.mark.parametrize("params", [
-    {"name": "VD3E", "user_group_type": "local_user", "permissions": entry()},
+    {"name": "Photos", "user_group_type": "local_user", "permissions": entry()},
     {"name": "RelaxTest", "user_group_type": "domain_user", "permissions": entry()},
     {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(name="")},
     {"name": "RelaxTest", "user_group_type": "local_user", "permissions": entry(is_custom=True)},
@@ -169,8 +169,8 @@ def test_client_writes_only_on_authorized_shares():
     nas = FakeNas()
     nas.write_enabled = True
     with pytest.raises(ReadOnlyViolation):
-        nas.set_share_right("VD3E", "local_user", "relaxtest", "rw", 1)
-    nas.writable_shares = frozenset({"VD3E"})
-    nas.set_share_right("VD3E", "local_user", "relaxtest", "rw", 1)  # autorisé : envoyé
+        nas.set_share_right("Photos", "local_user", "relaxtest", "rw", 1)
+    nas.writable_shares = frozenset({"Photos"})
+    nas.set_share_right("Photos", "local_user", "relaxtest", "rw", 1)  # autorisé : envoyé
     with pytest.raises(ReadOnlyViolation):
         nas.set_share_right("RelaxTest", "local_user", "relaxtest", "rw", 1)
