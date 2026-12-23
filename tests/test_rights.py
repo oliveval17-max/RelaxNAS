@@ -4,7 +4,7 @@ from relaxnas.rights import access, describe, groups_of
 
 # RelaxTest sur le DS411 après le retour arrière : relaxtest en lecture seule, groupe users en
 # lecture seule, administrators en lecture/écriture. DSM affichait alors : Alice lecture seule,
-# Gardien lecture/écriture, relaxtest lecture seule.
+# Gerant lecture/écriture, relaxtest lecture seule.
 USERS = {"RelaxTest": {"relaxtest": "r"}}
 GROUPS = {"RelaxTest": {"administrators": "rw", "users": "r", "http": ""}}
 
