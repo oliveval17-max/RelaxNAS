@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from .dsm_client import (ESSAI_GROUP, ESSAI_USER, GROUP_API, MEMBER_API, USER_API, USER_GROUP_API,
                          DsmClient, DsmError)
+from .errors import USER_ERRORS
 from .inventory import API_NAMES, SESSION_ERRORS
 
 # Lot d'abord (forme de l'interface DSM), requête directe en secours.
@@ -40,7 +41,8 @@ class Step:
         if not self.sent and not self.errors:
             return f"[SAUTÉ]    {self.label} : {self.note}"
         if not self.sent:
-            return f"[ÉCHEC]    {self.label} : refusé par le NAS ({' ; '.join(self.errors)})"
+            reason = self.note or "refusé par le NAS"
+            return f"[ÉCHEC]    {self.label} : {reason} ({' ; '.join(self.errors)})"
         return f"[DIFFÉRENT] {self.label} : envoyé, mais le NAS relit {self.note}"
 
 
@@ -56,8 +58,8 @@ class Result:
         return asdict(self)
 
 
-# Champs que la bibliothèque synology-api envoie à la création (DSM 6 a refusé sans eux,
-# code 3103) : jamais d'e-mail envoyé.
+# Champs que la bibliothèque synology-api envoie à la création : jamais d'e-mail envoyé.
+# Forme acceptée par le DS411 (DSM 6.2.4), en lot, le 23/12/2026.
 FLAGS = {"cannot_chg_passwd": False, "passwd_never_expire": True, "notify_by_email": False,
          "send_password": False}
 
@@ -84,6 +86,9 @@ def send(client: DsmClient, variants: list[Variant], step: Step) -> bool:
                                    else f"{name}/{transport} : {exc}")
                 if exc.code in SESSION_ERRORS or exc.kind is not None:
                     raise
+                if api == USER_API and exc.code in USER_ERRORS and "password" in params:
+                    step.note = USER_ERRORS[exc.code]  # inutile d'essayer d'autres formes
+                    return False
                 continue
             step.sent, step.transport, step.variant = True, transport, name
             return True
@@ -179,7 +184,8 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
             "« absent »" if user is None else f"« expired = {user.get('expired')} »")
     done(s)
     if read_user(client) is None:
-        result.stopped = "Compte d'essai absent : la suite est impossible."
+        result.stopped = ("Relance l'essai avec un mot de passe plus solide." if s.note in USER_ERRORS.values()
+                          else "Compte d'essai absent : la suite est impossible.")
         return result
 
     # 2. Description et e-mail.

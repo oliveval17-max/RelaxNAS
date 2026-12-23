@@ -23,13 +23,14 @@ class FakeNas(DsmClient):
     """Simule DSM : comptes, groupes et membres en mémoire."""
 
     def __init__(self, *, compound_fails=False, ignore_expired=False, no_member_api=False,
-                 refuse_expired_on_create=False):
+                 refuse_expired_on_create=False, weak_password=False):
         super().__init__("nas", scheme="https", verify=False)
         self.users = {"admin": {"name": "admin", "expired": "now"}}
         self.groups = {"administrators": [], "users": []}
         self.sent = []
         self.compound_fails, self.ignore_expired = compound_fails, ignore_expired
         self.no_member_api, self.refuse_expired_on_create = no_member_api, refuse_expired_on_create
+        self.weak_password = weak_password
         self._api_cache = {api: {"maxVersion": 1, "minVersion": 1, "path": "entry.cgi"} for api in (
             "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member", "SYNO.Core.User.Group",
             "SYNO.DSM.Info")}
@@ -90,6 +91,9 @@ class FakeNas(DsmClient):
         raise LookupError
 
     def _send(self, api, method, version, params, transport, path=None):
+        if self.weak_password and (api, method) == ("SYNO.Core.User", "create"):
+            self.sent.append((transport, api, method, dict(params)))
+            return Response({"success": False, "error": {"code": 3121 if transport == "compound" else 3103}})
         try:
             data = self._answer(api, method, params, transport)
         except LookupError:
@@ -192,3 +196,19 @@ def test_guard_user_group_join():
     for bad in ({**ok, "join_group": '["administrators"]'}, {**ok, "name": "admin"},
                 {**ok, "join_group": "[]"}):
         assert not is_allowed_account_write("SYNO.Core.User.Group", "join", bad, U, G)
+
+
+def test_weak_password_stops_at_once_with_a_clear_message():
+    nas = FakeNas(weak_password=True)
+    lines = []
+    result = run_accounts_test(nas, "1234", say=lines.append)
+    assert len([x for x in nas.sent if x[2] == "create"]) == 1  # pas d'autres formes inutiles
+    assert "Mot de passe refusé" in lines[-1] and "code 3121" in lines[-1]
+    assert result.stopped == "Relance l'essai avec un mot de passe plus solide."
+    assert "relaxessai" not in nas.users
+
+
+def test_friendly_error_for_user_codes_only():
+    from relaxnas.errors import friendly_error
+    assert friendly_error(3121, "SYNO.Core.User").startswith("Mot de passe refusé")
+    assert friendly_error(3121, "SYNO.Core.Share") == "Erreur DSM (code 3121)"
