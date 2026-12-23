@@ -48,8 +48,8 @@ def test_changes_from_matrices_include_groups():
 
 
 def test_refusals():
-    assert refusal(Change("VD3E", "users", "a", "", "rw")) == "dossier non autorisé"
-    assert refusal(Change("VD3E", "users", "a", "", "rw"), {"VD3E"}) == ""
+    assert refusal(Change("Photos", "users", "a", "", "rw")) == "dossier non autorisé"
+    assert refusal(Change("Photos", "users", "a", "", "rw"), {"Photos"}) == ""
     assert "personnalisé" in refusal(Change("RelaxTest", "users", "a", "custom", "rw"))
     assert refusal(Change("RelaxTest", "users", "a", "deny", "r")) == ""
 
@@ -81,7 +81,7 @@ def test_stops_at_first_problem():
 
 def test_refused_change_sends_nothing():
     nas = Nas({})
-    changes = [Change("VD3E", "users", "a", "", "rw"), Change("RelaxTest", "users", "b", "", "r")]
+    changes = [Change("Photos", "users", "a", "", "rw"), Change("RelaxTest", "users", "b", "", "r")]
     apply_changes(nas, changes)
     assert [c.status for c in changes] == ["échec", "non tenté"] and nas.sent == []
 

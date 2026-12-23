@@ -3,23 +3,21 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
-## Point d'étape — 19/12/2026 (version 0.2.0a4)
+## Point d'étape — 23/12/2026 (version 0.3.0a1)
 
-**Où on en est.** La lecture est complète et validée sur les deux versions de DSM :
-inventaire, interface graphique, assistant de connexion, bilan de sécurité de
-29 points, infobulles et page d'aide. RelaxNAS ne modifie encore rien sur les NAS.
+**Où on en est.** La lecture est complète et validée sur les deux versions de DSM
+(bilan de sécurité de 30 points, rapport PDF, accès réel). RelaxNAS sait maintenant
+**modifier les droits des dossiers**, dossier par dossier, avec garde-fous.
 
-- DSM 7 (DS415+, 7.1.1) : 29 points sur 29 lus et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un.
-- DSM 6 (DS411, 6.2.4) : 29 points sur 29 lus le 21/12/2026 et vérifiés dans l'interface DSM, chemins de menus contrôlés un par un ; rapport PDF et adresse « IP:5001 » essayés sous Windows 11.
-- Windows 11 et Linux Mint : vérifiés à la main ; Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
+- Écriture des droits : validée sur DSM 6 (DS411) et DSM 7 (DS415+), sous Windows 11 et Linux Mint.
+- Le 23/12/2026 : premier changement sur un vrai dossier du DS411 (pas le dossier d'essai), autorisé dans la vue « Par dossier », appliqué, relu, vérifié dans DSM, puis annulé par « Revenir en arrière ».
+- Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
 
-**Interface sous Windows 11** : essayée sur le DS411 le 21/12/2026 (connexion par « IP:5001 », onglets, aide, rapport PDF). Corrigé ensuite : le texte citait l'ancien bouton « Voir le plan », et le premier compte affiché était « admin », désactivé.
-
-**À savoir sur le DS415+** : le 19/12, l'assistant « Configurer le routeur » a été ouvert pour vérifier un chemin. Il a mémorisé la Freebox (aucune règle créée, aucun port ouvert). Le bilan affiche donc « Une box est configurée dans DSM ». C'est sans danger, à effacer si on veut repartir d'un NAS vierge.
+**À savoir sur le DS415+** : l'assistant « Configurer le routeur » a mémorisé la Freebox le 19/12 (aucune règle créée). Le bilan affiche donc « Une box est configurée dans DSM ». Sans danger.
 
 **Prochaines étapes, dans l'ordre**
-1. Rapport imprimable (PDF) : développé, à essayer sur le DS411 et le DS415+.
-2. v0.3 : écrire les droits des dossiers. Requêtes relevées sur DSM 6 (DS411) et premier essai d'écriture réussi sur DSM 7 (DS415+), le 21/12/2026. Reste : le même essai sur le DS411, puis le bouton « Appliquer ». Dossier `RelaxTest` et compte `relaxtest` créés sur les deux NAS.
+1. v0.4 : comptes, groupes et dossiers.
+2. Plus tard en v0.3 : regrouper de nouveau par le groupe quand tout le monde est coché ; sauvegarde .dss automatique.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
 - Ne jamais deviner un champ DSM : lire ce que le NAS renvoie vraiment, puis vérifier dans l'interface DSM. Exemples piégeux : `smb_min_protocol` 1 = SMB2 ; `enable_ntp` vaut « ntp » ; l'IPv6 n'est pas dans la liste des interfaces sur DSM 7.
@@ -147,11 +145,11 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Deux portes d'entrée : « Par personne » / « Par dossier » ; groupes rangés sous les personnes ; noms cliquables pour passer d'une vue à l'autre (22/12/2026)
 - [x] Vue par dossier, choix A validé par l'utilisateur : « seules les personnes cochées ont accès ». Retirer quelqu'un qui avait accès par un groupe : le groupe ne donne plus rien sur ce dossier, les autres membres reçoivent un droit personnel égal. Jamais de « Pas d'accès » posé par RelaxNAS. Administrateurs verrouillés
 - [x] Application dans l'ordre : ajouts d'abord, retraits ensuite (personne ne perd l'accès entre deux étapes)
-- [x] Vue par dossier essayée sur le DS411 (Windows 11, 22/12/2026) : Arzu retirée de RelaxTest ; 4 droits personnels ajoutés puis groupe users retiré ; colonne « Aperçu » de DSM identique à l'accès réel affiché ; retour arrière confirmé dans DSM
+- [x] Vue par dossier essayée sur le DS411 (Windows 11, 22/12/2026) : une personne retirée de RelaxTest ; 4 droits personnels ajoutés puis groupe users retiré ; colonne « Aperçu » de DSM identique à l'accès réel affiché ; retour arrière confirmé dans DSM
 - [x] Accès réel : vérifié face à la colonne « Aperçu » de DSM (DS411)
 - [ ] Regrouper de nouveau par le groupe quand tout le monde est coché (plus tard)
 - [x] Ouvrir l'écriture dossier par dossier : interrupteur « Autoriser RelaxNAS à modifier ce dossier » (vue Par dossier, mode écriture), confirmation, pour la séance seulement ; refus avant envoi pour tout dossier non autorisé
-- [ ] Essai sur VD3E (DS411), puis publication de la 0.3.0a1
+- [x] Essai sur un vrai dossier du DS411 (23/12/2026) : appliqué, relu, vérifié dans DSM, annulé ; publication de la 0.3.0a1
 - [x] Validation sur DS411 (DSM 6) et DS415+ (DSM 7), sous Windows 11 et Linux Mint, limitée à `RelaxTest`
 
 ## v0.4 : comptes, groupes et dossiers
