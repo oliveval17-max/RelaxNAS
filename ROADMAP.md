@@ -150,7 +150,8 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Vue par dossier essayée sur le DS411 (Windows 11, 22/12/2026) : Arzu retirée de RelaxTest ; 4 droits personnels ajoutés puis groupe users retiré ; colonne « Aperçu » de DSM identique à l'accès réel affiché ; retour arrière confirmé dans DSM
 - [x] Accès réel : vérifié face à la colonne « Aperçu » de DSM (DS411)
 - [ ] Regrouper de nouveau par le groupe quand tout le monde est coché (plus tard)
-- [ ] Ouvrir l'écriture dossier par dossier (choix dans l'interface), après validation de l'accès réel
+- [x] Ouvrir l'écriture dossier par dossier : interrupteur « Autoriser RelaxNAS à modifier ce dossier » (vue Par dossier, mode écriture), confirmation, pour la séance seulement ; refus avant envoi pour tout dossier non autorisé
+- [ ] Essai sur VD3E (DS411), puis publication de la 0.3.0a1
 - [x] Validation sur DS411 (DSM 6) et DS415+ (DSM 7), sous Windows 11 et Linux Mint, limitée à `RelaxTest`
 
 ## v0.4 : comptes, groupes et dossiers

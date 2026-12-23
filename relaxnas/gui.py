@@ -508,6 +508,9 @@ class RelaxNasApp:
     # ------------------------------------------------------------------
     def load_snapshot(self, snapshot: dict[str, Any]) -> None:
         self.snapshot = snapshot
+        # Dossiers que RelaxNAS a le droit de modifier : autorisés un par un, pour ce NAS
+        # et cette séance seulement (le dossier d'essai l'est d'office).
+        self.authorized_shares = {TEST_SHARE}
         self.current = {
             "users": snapshot.get("share_rights", {}) or {},
             "groups": snapshot.get("share_group_rights", {}) or {},
@@ -635,6 +638,14 @@ class RelaxNasApp:
         self.lbl_title.pack(anchor="w")
         self.lbl_hint = self._label(head, "", font=self.f_small, color=FG_DIM)
         self.lbl_hint.pack(anchor="w")
+        self.var_authorized = tk.BooleanVar(master=self.root, value=False)
+        self.sw_authorize = ctk.CTkSwitch(
+            head, text="Autoriser RelaxNAS à modifier ce dossier", variable=self.var_authorized,
+            command=self._on_authorize, progress_color=WARN, button_color=FG, font=self.f_small,
+            text_color=FG)
+        tip(self.sw_authorize,
+            "Désactivé par défaut pour chaque dossier. Activé, les changements cochés sur ce dossier "
+            "peuvent être appliqués (toujours après confirmation). Vaut pour cette séance seulement.")
         self._on_write_mode()
 
         cols = ctk.CTkFrame(main, fg_color="transparent")
@@ -666,8 +677,8 @@ class RelaxNasApp:
             progress_color=ACCENT, button_color=FG, font=self.f_small, text_color=FG_DIM)
         tip(self.sw_write,
             "Désactivé par défaut : RelaxNAS ne fait que lire. Activé, la fenêtre des changements "
-            f"prévus propose « Appliquer ». Pour l'instant, seul le dossier d'essai « {TEST_SHARE} » "
-            "peut être modifié.").pack(side="left", padx=8)
+            "prévus propose « Appliquer », seulement pour les dossiers que tu as autorisés un par un "
+            "(vue « Par dossier »).").pack(side="left", padx=8)
         tip(self._primary(foot, "Voir les changements prévus", self._show_plan, width=230),
             "Affiche la liste de ce qui changerait sur le NAS. Rien n'est appliqué : "
             "c'est une simulation.").pack(side="right", padx=(8, 18))
@@ -1227,20 +1238,50 @@ class RelaxNasApp:
             else:
                 base = "Coche les droits souhaités puis « Voir les changements prévus »."
             self.lbl_hint.configure(
-                text=(f"{base}\nMode écriture : on peut appliquer, seulement sur le dossier "
-                      f"« {TEST_SHARE} »." if on else f"{base} Rien n'est modifié sur le NAS."),
+                text=(f"{base}\nMode écriture : on peut appliquer, seulement sur les dossiers "
+                      "autorisés (vue « Par dossier »)." if on else f"{base} Rien n'est modifié sur le NAS."),
                 text_color=WARN if on else FG_DIM, justify="left")
         self.root.title("RelaxNAS — configuration DSM" + (" (mode écriture)" if on else " (lecture seule)"))
+        self._sync_authorize()
+
+    def _sync_authorize(self) -> None:
+        """L'interrupteur d'autorisation n'apparaît qu'en mode écriture, dans la vue par dossier."""
+        switch = getattr(self, "sw_authorize", None)
+        if switch is None or not switch.winfo_exists():
+            return
+        if self.var_write.get() and self.mode == "folder" and self.folder:
+            self.var_authorized.set(self.folder in self.authorized_shares)
+            switch.pack(anchor="w", pady=(6, 0))
+        else:
+            switch.pack_forget()
+
+    def _on_authorize(self) -> None:
+        share = self.folder
+        if not share:
+            return
+        if not self.var_authorized.get():
+            self.authorized_shares.discard(share)
+            return
+        if share != TEST_SHARE and not messagebox.askyesno(
+                "Autoriser ce dossier",
+                f"RelaxNAS pourra modifier les droits du dossier « {share} » pendant cette séance, "
+                "toujours après ta confirmation et avec retour arrière possible.\n\nAutoriser ?"):
+            self.var_authorized.set(False)
+            return
+        self.authorized_shares.add(share)
 
     def _write_section(self, win: tk.Misc, text: ctk.CTkTextbox) -> list[Change]:
         """Ajoute au plan ce qui sera appliqué ou ignoré ; renvoie les changements applicables."""
         changes = changes_from(self.current, self.desired)
-        allowed = [c for c in changes if not refusal(c)]
-        ignored = [c for c in changes if refusal(c)]
+        allowed = [c for c in changes if not refusal(c, self.authorized_shares)]
+        ignored = [c for c in changes if refusal(c, self.authorized_shares)]
         text.insert("end", f"\nMode écriture : {nb(len(allowed), 'changement')} "
                            f"{accord(len(allowed), 'applicable', 'applicables')}.\n")
         for change in ignored:
-            text.insert("end", f"  ignoré : {change.label()} ({refusal(change)})\n", "retrait")
+            reason = refusal(change, self.authorized_shares)
+            if reason == "dossier non autorisé":
+                reason += " : à autoriser dans la vue « Par dossier »"
+            text.insert("end", f"  ignoré : {change.label()} ({reason})\n", "retrait")
         return allowed
 
     def _confirm_apply(self, changes: list[Change], action: str, parent: tk.Misc | None = None) -> None:
@@ -1313,6 +1354,7 @@ class RelaxNasApp:
         ep = self.endpoint
         client = DsmClient(ep["host"], port=ep["port"], scheme=ep["scheme"], verify=ep["verify"],
                            write_enabled=True)
+        client.writable_shares = frozenset(self.authorized_shares)
         error, journal, before = None, None, None
         try:
             client.api_info(API_NAMES)

@@ -4,7 +4,7 @@ La lecture seule est imposée ici, pas seulement promise : toute méthode
 hors de READ_METHODS est refusée avant le moindre envoi au NAS.
 Exceptions : login/logout sur SYNO.API.Auth et, seulement si le client est en mode
 écriture (write_enabled), le droit d'un compte ou d'un groupe sur un dossier autorisé
-(WRITABLE_SHARES : pour l'instant le seul dossier d'essai).
+(`writable_shares` du client : les dossiers que l'utilisateur a autorisés un par un).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ API_NOT_FOUND = 102
 # v0.3 : seule écriture possible = le droit d'un compte ou d'un groupe sur ces dossiers.
 TEST_SHARE = "RelaxTest"
 TEST_ACCOUNT = "relaxtest"
-WRITABLE_SHARES = frozenset({TEST_SHARE})
+WRITABLE_SHARES = frozenset({TEST_SHARE})  # essai --essai-ecriture
 WRITE_TARGETS = ("local_user", "local_group")
 PERMISSION_API = "SYNO.Core.Share.Permission"
 WRITE_FLAGS = {
@@ -72,10 +72,11 @@ class ReadOnlyViolation(DsmError):
 
 
 def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
-                    allow_write: bool = False) -> None:
+                    allow_write: bool = False,
+                    shares: frozenset[str] | set[str] = WRITABLE_SHARES) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
         return
-    if allow_write and is_allowed_write(api, method, params or {}):
+    if allow_write and is_allowed_write(api, method, params or {}, shares):
         return
     if (api, method) in READ_ONLY_EXTRA:
         return
@@ -85,11 +86,12 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
         )
 
 
-def is_allowed_write(api: str, method: str, params: dict[str, Any]) -> bool:
+def is_allowed_write(api: str, method: str, params: dict[str, Any],
+                     shares: frozenset[str] | set[str] = WRITABLE_SHARES) -> bool:
     """Vrai seulement pour UN droit simple, d'un compte ou d'un groupe, sur un dossier autorisé."""
     if (api, method) != (PERMISSION_API, "set"):
         return False
-    if params.get("name") not in WRITABLE_SHARES or params.get("user_group_type") not in WRITE_TARGETS:
+    if params.get("name") not in shares or params.get("user_group_type") not in WRITE_TARGETS:
         return False
     entries = params.get("permissions")
     if isinstance(entries, str):
@@ -117,8 +119,10 @@ class DsmClient:
         self.port = port if port is not None else (5001 if scheme == "https" else 5000)
         self.verify = verify
         self.timeout = timeout
-        # Mode écriture : désactivé par défaut, à activer explicitement.
+        # Mode écriture : désactivé par défaut, à activer explicitement ; et seulement
+        # sur les dossiers autorisés un par un (le dossier d'essai par défaut).
         self.write_enabled = write_enabled
+        self.writable_shares: frozenset[str] = WRITABLE_SHARES
         self.sid: str | None = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
@@ -209,7 +213,8 @@ class DsmClient:
     ) -> Any:
         if http_method not in TRANSPORTS:
             raise ValueError(f"Transport inconnu : {http_method}")
-        check_read_only(api, method, params, allow_write=self.write_enabled)
+        check_read_only(api, method, params, allow_write=self.write_enabled,
+                        shares=self.writable_shares)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)
