@@ -146,14 +146,16 @@ def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
         return params.get("name") in groups and set(params) <= GROUP_FIELDS
     if (api, method) in ((MEMBER_API, "add"), (MEMBER_API, "remove")):
         names = _names(params.get("name"))
-        return (params.get("group") in groups and set(params) == {"group", "name"}
+        return (params.get("group") in groups and params.get("group") != "administrators"
+                and set(params) == {"group", "name"}
                 and names is not None and all(n in users for n in names))
     if (api, method) == (USER_GROUP_API, "join"):
         lists = [_names(params.get(k), allow_empty=True) for k in ("join_group", "leave_group")]
         if set(params) != {"name", "join_group", "leave_group"} or None in lists:
             return False
         listed = lists[0] + lists[1]
-        return params.get("name") in users and bool(listed) and all(g in groups for g in listed)
+        return (params.get("name") in users and bool(listed) and "administrators" not in listed
+                and all(g in groups for g in listed))
     return False
 
 

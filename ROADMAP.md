@@ -156,12 +156,14 @@ Aucune écriture, seulement de la lecture et des recommandations.
 
 - [x] Essai `--essai-comptes` sur le DS411 (DSM 6.2.4, 23/12/2026) : 7 étapes sur 7 ; mot de passe trop simple refusé (codes 3121 / 3103), message clair
 - [ ] Même essai sur le DS415+ (DSM 7)
-- [ ] Formulaire utilisateur : nom, description, e-mail, mot de passe, groupes, activé / désactivé
+- [x] Onglet « Comptes » : fiche de chaque utilisateur (description, e-mail, activé / désactivé, groupes) et formulaire « Nouvel utilisateur » (mot de passe masqué avec « Afficher » et « Générer », tapé deux fois) ; plan, confirmation, relecture, journal, retour arrière
+- [ ] Onglet « Comptes » essayé sur le DS415+ (DSM 7), puis le DS411 (DSM 6)
 - [ ] Case à cocher « L'utilisateur peut changer son mot de passe »
 - [ ] Case à cocher « 2FA », optionnelle et décochée par défaut (administrateurs comme utilisateurs)
 - [ ] En cochant « 2FA » : afficher les conseils pour ne pas se bloquer (compte administrateur de secours, mot de passe sur papier, adresse mail de secours) et proposer de créer le compte de secours s'il n'y a qu'un seul administrateur
-- [ ] Création, modification, désactivation (pas de suppression dans un premier temps)
-- [ ] Groupes et membres
+- [x] Création, modification, désactivation (pas de suppression : le retour arrière désactive un compte créé). Garde-fous : groupe administrators réglé dans DSM, jamais de désactivation d'un administrateur ni du compte utilisé par RelaxNAS
+- [x] Membres des groupes (cases à cocher dans la fiche)
+- [ ] Création et modification des groupes
 - [ ] Quotas par utilisateur et par groupe
 - [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
 - [ ] Limite de vitesse par utilisateur et par groupe

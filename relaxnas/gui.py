@@ -24,7 +24,10 @@ import customtkinter as ctk
 from . import verified
 from .audit import STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
+from . import accounts
+from .accounts import AccountChange
 from .apply import Change, apply_changes, changes_from, line, refusal, rollback_of, save_journal
+from .gui_accounts import AccountsView
 from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import API_NAMES, Inventory
@@ -69,7 +72,7 @@ SPECIAL_RIGHTS = {
                "Des droits fins ont été réglés dans DSM (case « Personnalisé »). RelaxNAS ne les "
                "modifie pas, pour ne rien casser : à changer dans DSM si besoin."),
 }
-VIEWS = {"rights": "Droits des dossiers", "security": "Bilan de sécurité"}
+VIEWS = {"rights": "Droits des dossiers", "accounts": "Comptes", "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
 MODES = {"person": "Par personne", "folder": "Par dossier"}
 
@@ -171,7 +174,12 @@ def is_disabled(user: dict[str, Any]) -> bool:
     return expired is True or (isinstance(expired, str) and expired.lower() == "now")
 
 
-class RelaxNasApp:
+class RelaxNasApp(AccountsView):
+    C = {"BG": BG, "SURFACE": SURFACE, "SURFACE_HI": SURFACE_HI, "BORDER": BORDER, "ACCENT": ACCENT,
+         "ACCENT_HOVER": ACCENT_HOVER, "FG": FG, "FG_DIM": FG_DIM, "FG_MUTED": FG_MUTED,
+         "OK_GREEN": OK_GREEN, "DANGER": DANGER, "WARN": WARN}
+    _tip = staticmethod(lambda widget, text: tip(widget, text))
+
     def __init__(
         self,
         root: tk.Misc,
@@ -531,6 +539,7 @@ class RelaxNasApp:
         self.shares = [s for s in (snapshot.get("shares", {}) or {}).get("shares", []) if s.get("name")]
         self.findings = verified.apply(snapshot, run_audit(snapshot))
         self.kind = "users"
+        self.load_accounts(snapshot)
         self._screen_matrix()
 
     # ------------------------------------------------------------------
@@ -597,6 +606,8 @@ class RelaxNasApp:
                 widget.destroy()
         if self.view == "security":
             self._build_security()
+        elif self.view == "accounts":
+            self._build_accounts()
         else:
             self._build_rights()
 
@@ -1226,6 +1237,42 @@ class RelaxNasApp:
                 side="right", padx=(0, 8))
         win.after(100, win.lift)
 
+    def _plan_window(self, lines: list[tuple[str, str, str]], extra: list[tuple[str, str]],
+                     allowed: list) -> ctk.CTkToplevel:
+        """Fenêtre « Changements prévus » : lignes (signe, texte, couleur), puis le bouton Appliquer."""
+        win = ctk.CTkToplevel(self.root, fg_color=BG)
+        win.title("Changements prévus — simulation, rien n'est appliqué")
+        win.geometry("680x500")
+        win.transient(self.root)
+        self._label(win, "Changements prévus", font=self.f_h1).pack(anchor="w", padx=20, pady=(18, 0))
+        self._label(win, "Simulation : voici ce qui changerait. Rien n'a été modifié sur le NAS.",
+                    font=self.f_small, color=ACCENT).pack(anchor="w", padx=20, pady=(0, 10))
+        text = ctk.CTkTextbox(win, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS,
+                              border_width=1, border_color=BORDER,
+                              font=ctk.CTkFont(family="Consolas", size=12), wrap="word")
+        text.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+        text.tag_config("ajout", foreground=OK_GREEN)
+        text.tag_config("retrait", foreground=DANGER)
+        text.tag_config("modification", foreground="#ffb36b")
+        if not lines:
+            text.insert("end", "Aucune différence : l'état voulu correspond au NAS.\n")
+        for sign, label, tag in lines:
+            text.insert("end", f"{sign} {label}\n", tag)
+        for label, tag in extra:
+            text.insert("end", f"{label}\n", tag)
+        text.configure(state="disabled")
+        self.plan_text = text
+        buttons = ctk.CTkFrame(win, fg_color="transparent")
+        buttons.pack(fill="x", padx=20, pady=(0, 16))
+        self._secondary(buttons, "Fermer", win.destroy, width=120).pack(side="right")
+        if allowed:
+            tip(self._primary(buttons, "Appliquer…",
+                              lambda: self._confirm_apply(allowed, "application", win), width=150),
+                "Demande une confirmation et le mot de passe avant le moindre changement.").pack(
+                side="right", padx=(0, 8))
+        win.after(100, win.lift)
+        return win
+
     # ------------------------------------------------------------------
     # Mode écriture (v0.3)
     # ------------------------------------------------------------------
@@ -1355,13 +1402,19 @@ class RelaxNasApp:
         client = DsmClient(ep["host"], port=ep["port"], scheme=ep["scheme"], verify=ep["verify"],
                            write_enabled=True)
         client.writable_shares = frozenset(self.authorized_shares)
+        on_accounts = bool(changes) and isinstance(changes[0], AccountChange)
+        if on_accounts:
+            client.writable_shares = frozenset()
         error, journal, before = None, None, None
         try:
             client.api_info(API_NAMES)
             client.login(ep["account"], password)
             if action == "application":
                 before = save_snapshot(self.snapshot, Path("."))
-            apply_changes(client, changes)
+            if on_accounts:
+                accounts.apply_account_changes(client, changes, ep["account"], self._admins())
+            else:
+                apply_changes(client, changes)
         except DsmError as exc:
             error = exc
         except Exception as exc:  # noqa: BLE001 — la fenêtre ne doit jamais rester bloquée
@@ -1372,7 +1425,8 @@ class RelaxNasApp:
             info = self.snapshot.get("dsm_info", {}) or {}
             nas = f"{info.get('hostname', ep['host'])} · {info.get('model', '')}"
             try:
-                journal = save_journal(changes, nas, action, Path("."))
+                journal = (accounts.save_journal if on_accounts else save_journal)(
+                    changes, nas, action, Path("."))
             except OSError:
                 journal = None
         self.root.after(0, lambda: self._on_applied(changes, action, error, journal, before, win))
@@ -1381,7 +1435,10 @@ class RelaxNasApp:
                     journal: Path | None, before: Path | None, win: tk.Misc) -> None:
         if win.winfo_exists():
             win.destroy()
-        for change in changes:  # l'écran reflète ce que le NAS a relu
+        on_accounts = bool(changes) and isinstance(changes[0], AccountChange)
+        if on_accounts:
+            self._accounts_applied(changes)
+        for change in ([] if on_accounts else changes):  # l'écran reflète ce que le NAS a relu
             if change.read_back is not None:
                 for matrix in (self.current, self.desired):
                     matrix[change.kind].setdefault(change.share, {})[change.name] = change.read_back
@@ -1391,6 +1448,8 @@ class RelaxNasApp:
         elif self.view == "rights" and self.share_switches:
             self._sync_switches()
             self._refresh_changed_count()
+        elif self.view == "accounts" and on_accounts:
+            self._fill_accounts()
 
         done = [c for c in changes if c.status == "appliqué"]
         ok = error is None and len(done) == len(changes)
@@ -1408,7 +1467,11 @@ class RelaxNasApp:
         box.pack(fill="both", expand=True, padx=20)
         if error is not None:
             box.insert("end", f"{error}\n\n")
-        box.insert("end", "\n".join(line(c) for c in changes))
+        box.insert("end", "\n".join((accounts.line if on_accounts else line)(c) for c in changes))
+        if on_accounts and any(c.action == "create" and c.status == "appliqué" for c in changes) \
+                and action == "application":
+            box.insert("end", "\n\nUn compte créé n'est jamais supprimé par RelaxNAS : « Revenir en "
+                              "arrière » le désactive. Pour le supprimer : DSM → Utilisateur.")
         if before is not None:
             box.insert("end", f"\n\nCopie de l'état avant : {before.resolve()}")
         if journal is not None:
@@ -1417,7 +1480,7 @@ class RelaxNasApp:
         buttons = ctk.CTkFrame(res, fg_color="transparent")
         buttons.pack(fill="x", padx=20, pady=(8, 16))
         self._secondary(buttons, "Fermer", res.destroy, width=120).pack(side="right")
-        back = rollback_of(changes)
+        back = (accounts.rollback_of if on_accounts else rollback_of)(changes)
         if action == "application" and back:
             tip(self._primary(buttons, "Revenir en arrière",
                               lambda: self._confirm_apply(back, "retour arrière", res), width=180),
