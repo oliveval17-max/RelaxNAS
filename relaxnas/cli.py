@@ -80,6 +80,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
               "sur le dossier « RelaxTest », et rien d'autre"),
     )
     parser.add_argument(
+        "--essai-comptes",
+        action="store_true",
+        help=("Essai des comptes v0.4 : crée le compte « relaxessai » (désactivé) et le groupe "
+              "« relaxgroupe », les modifie et relit le NAS ; rien d'autre, aucune suppression"),
+    )
+    parser.add_argument(
         "--depuis",
         type=Path,
         default=None,
@@ -169,6 +175,12 @@ def run(args: argparse.Namespace) -> int:
         finally:
             client.logout()
 
+    if args.essai_comptes:
+        try:
+            return run_accounts_test(client, args.output)
+        finally:
+            client.logout()
+
     print(f"Connecté à {client.base_url} — lecture de la configuration (aucune modification)…")
     try:
         snapshot = inventory.collect()
@@ -218,6 +230,48 @@ def run_write_test(client: DsmClient, output: Path) -> int:
     path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Compte rendu enregistré : {path.resolve()}")
     return 0 if ok and result.restored else 1
+
+
+def run_accounts_test(client: DsmClient, output: Path) -> int:
+    from datetime import datetime
+    from getpass import getpass
+
+    from .dsm_client import ESSAI_GROUP, ESSAI_USER
+    from .essai_comptes import run_accounts_test as run
+
+    print(f"\nEssai des comptes : RelaxNAS va créer le compte « {ESSAI_USER} » (désactivé) et le "
+          f"groupe « {ESSAI_GROUP} », les modifier et relire le NAS après chaque étape. "
+          "Aucun autre compte ni groupe n'est touché, rien n'est supprimé. À la fin, le compte reste "
+          "désactivé : tu le supprimeras toi-même dans DSM, avec le groupe.")
+    if input("Pour lancer l'essai, tape OUI : ").strip().upper() != "OUI":
+        print("Essai annulé : rien n'a été modifié.")
+        return 0
+    print("Choisis un mot de passe pour le compte d'essai (rien ne s'affiche quand tu tapes ; "
+          "il doit respecter les règles de mot de passe du NAS ; il n'est enregistré nulle part).")
+    password = getpass("Mot de passe du compte d'essai : ")
+    if not password or getpass("Retape-le : ") != password:
+        print("Les deux mots de passe sont différents (ou vides) : essai annulé, rien n'a été modifié.")
+        return 1
+    try:
+        result = run(client, password)
+    except DsmError as exc:
+        print(f"[ERREUR] {exc}", file=sys.stderr)
+        return 2
+    finally:
+        password = ""
+    if result.stopped:
+        print(f"[ARRÊT] {result.stopped}")
+    if result.left_disabled is not None:
+        print(f"Le compte « {ESSAI_USER} » est désactivé (vérifié)." if result.left_disabled
+              else f"[ATTENTION] Le compte « {ESSAI_USER} » n'a pas pu être désactivé : "
+                   "désactive-le ou supprime-le dans DSM.")
+    ok = bool(result.steps) and all(step.ok for step in result.steps) and not result.stopped
+    print("\nRÉSULTAT : l'essai est réussi." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"relaxnas_essai_comptes_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Compte rendu enregistré : {path.resolve()}")
+    return 0 if ok and result.left_disabled else 1
 
 
 def write_report(snapshot: dict, output: Path, findings: list | None = None) -> int:
