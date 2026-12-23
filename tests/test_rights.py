@@ -3,22 +3,22 @@
 from relaxnas.rights import access, describe, groups_of
 
 # RelaxTest sur le DS411 après le retour arrière : relaxtest en lecture seule, groupe users en
-# lecture seule, administrators en lecture/écriture. DSM affichait alors : Arzu lecture seule,
+# lecture seule, administrators en lecture/écriture. DSM affichait alors : Alice lecture seule,
 # Gardien lecture/écriture, relaxtest lecture seule.
 USERS = {"RelaxTest": {"relaxtest": "r"}}
 GROUPS = {"RelaxTest": {"administrators": "rw", "users": "r", "http": ""}}
 
 
 def test_matches_dsm_preview():
-    assert access("Arzu", "RelaxTest", USERS, GROUPS, ["users"]).right == "r"
-    assert access("Gardien", "RelaxTest", USERS, GROUPS, ["administrators", "users"]).right == "rw"
+    assert access("Alice", "RelaxTest", USERS, GROUPS, ["users"]).right == "r"
+    assert access("Gerant", "RelaxTest", USERS, GROUPS, ["administrators", "users"]).right == "rw"
     assert access("relaxtest", "RelaxTest", USERS, GROUPS, ["users"]).right == "r"
-    # groupe users à « aucun » : DSM affichait « Pas d'accès » pour Arzu
-    assert access("Arzu", "RelaxTest", USERS, {"RelaxTest": {"users": ""}}, ["users"]).right == ""
+    # groupe users à « aucun » : DSM affichait « Pas d'accès » pour Alice
+    assert access("Alice", "RelaxTest", USERS, {"RelaxTest": {"users": ""}}, ["users"]).right == ""
 
 
 def test_group_access_is_flagged():
-    item = access("Arzu", "RelaxTest", USERS, GROUPS, ["users"])
+    item = access("Alice", "RelaxTest", USERS, GROUPS, ["users"])
     assert item.from_groups and item.by_groups == ["users"]
     assert describe(item) == "Accès réel : lecture seule (par le groupe users)"
     own = access("relaxtest", "RelaxTest", USERS, GROUPS, ["users"])
@@ -45,8 +45,8 @@ def test_groups_of():
 
 from relaxnas.rights import members_of, set_access
 
-MEMBERS = {"Arzu": ["users"], "Bediha": ["users"], "Olivier": ["users"],
-           "Gardien": ["administrators", "users"], "guest": ["users"]}
+MEMBERS = {"Alice": ["users"], "Chloe": ["users"], "Bob": ["users"],
+           "Gerant": ["administrators", "users"], "guest": ["users"]}
 
 
 def matrices():
@@ -55,36 +55,36 @@ def matrices():
 
 def test_restrict_folder_to_one_person_choice_a():
     users, groups = matrices()
-    for name in ("Arzu", "Bediha"):  # « seul Olivier »
+    for name in ("Alice", "Chloe"):  # « seul Bob »
         set_access("Compta", name, "", users, groups, MEMBERS, skip={"guest"})
-    set_access("Compta", "Olivier", "rw", users, groups, MEMBERS, skip={"guest"})
+    set_access("Compta", "Bob", "rw", users, groups, MEMBERS, skip={"guest"})
     assert groups["Compta"] == {"administrators": "rw", "users": ""}  # jamais de refus
-    assert users["Compta"] == {"Arzu": "", "Bediha": "", "Olivier": "rw"}
+    assert users["Compta"] == {"Alice": "", "Chloe": "", "Bob": "rw"}
     real = {n: access(n, "Compta", users, groups, g).right for n, g in MEMBERS.items()}
-    assert real == {"Arzu": "", "Bediha": "", "Olivier": "rw", "Gardien": "rw", "guest": ""}
+    assert real == {"Alice": "", "Chloe": "", "Bob": "rw", "Gerant": "rw", "guest": ""}
 
 
 def test_others_keep_access_when_group_steps_back():
     users, groups = matrices()
-    set_access("Compta", "Arzu", "", users, groups, MEMBERS)
-    assert users["Compta"]["Bediha"] == "r" and users["Compta"]["Olivier"] == "r"
-    assert "Gardien" not in users["Compta"]  # administrateur : déjà couvert
+    set_access("Compta", "Alice", "", users, groups, MEMBERS)
+    assert users["Compta"]["Chloe"] == "r" and users["Compta"]["Bob"] == "r"
+    assert "Gerant" not in users["Compta"]  # administrateur : déjà couvert
 
 
 def test_more_access_leaves_group_alone():
     users, groups = matrices()
-    set_access("Compta", "Arzu", "rw", users, groups, MEMBERS)
-    assert groups["Compta"]["users"] == "r" and users["Compta"] == {"Arzu": "rw"}
-    set_access("Compta", "Bediha", "r", users, groups, MEMBERS)  # déjà par le groupe
-    assert "Bediha" not in users["Compta"]
+    set_access("Compta", "Alice", "rw", users, groups, MEMBERS)
+    assert groups["Compta"]["users"] == "r" and users["Compta"] == {"Alice": "rw"}
+    set_access("Compta", "Chloe", "r", users, groups, MEMBERS)  # déjà par le groupe
+    assert "Chloe" not in users["Compta"]
 
 
 def test_refusal_is_never_changed_here():
     import pytest
 
-    users, groups = {"Compta": {"Arzu": "deny"}}, {"Compta": {}}
+    users, groups = {"Compta": {"Alice": "deny"}}, {"Compta": {}}
     with pytest.raises(ValueError):
-        set_access("Compta", "Arzu", "r", users, groups, MEMBERS)
+        set_access("Compta", "Alice", "r", users, groups, MEMBERS)
 
 
 def test_members_of():

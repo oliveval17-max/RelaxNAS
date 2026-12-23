@@ -590,11 +590,11 @@ def test_collect_group_members():
         def call(self, api, method, version, params=None, **kw):
             if params["group"] == "http":
                 raise DsmError("refusé", code=105)
-            return {"users": [{"name": "Arzu"}, {"name": "Gardien"}]} if params["group"] == "users" \
-                else {"users": [{"name": "Gardien"}]}
+            return {"users": [{"name": "Alice"}, {"name": "Gerant"}]} if params["group"] == "users" \
+                else {"users": [{"name": "Gerant"}]}
 
     inv = Inventory(Client())
     inv.sections["groups"] = {"groups": [{"name": "administrators"}, {"name": "http"}, {"name": "users"}]}
     inv.collect_group_members()
-    assert inv.sections["group_members"] == {"administrators": ["Gardien"], "users": ["Arzu", "Gardien"]}
+    assert inv.sections["group_members"] == {"administrators": ["Gerant"], "users": ["Alice", "Gerant"]}
     assert any("group_members.http" in w["section"] for w in inv.warnings)

@@ -4,13 +4,13 @@ from relaxnas.planner import build_plan, count_changes
 
 
 def test_plan_reports_added_removed_and_changed():
-    current = {"Photos": {"olivier": "rw", "marie": "r"}}
-    desired = {"Photos": {"olivier": "r", "marie": "r", "leo": "rw"}}
+    current = {"Photos": {"bob": "rw", "marie": "r"}}
+    desired = {"Photos": {"bob": "r", "marie": "r", "leo": "rw"}}
     actions = build_plan(current, desired)
 
     assert len(actions) == 2
     kinds = {(a["user"], a["kind"]) for a in actions}
-    assert ("olivier", "modification") in kinds
+    assert ("bob", "modification") in kinds
     assert ("leo", "ajout") in kinds
 
 
@@ -25,8 +25,8 @@ def test_plan_removal_when_right_disappears():
 
 
 def test_plan_no_difference():
-    current = {"Photos": {"olivier": "rw"}, "homes": {}}
-    desired = {"Photos": {"olivier": "rw"}, "homes": {}}
+    current = {"Photos": {"bob": "rw"}, "homes": {}}
+    desired = {"Photos": {"bob": "rw"}, "homes": {}}
     assert build_plan(current, desired) == []
 
 
