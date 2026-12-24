@@ -95,11 +95,16 @@ def accounts_from(snapshot: dict[str, Any]) -> dict[str, Account]:
     return result
 
 
-def groups_from(snapshot: dict[str, Any]) -> dict[str, str]:
-    """Groupes lus : nom → description."""
+# Liste des groupes avec leur description. Sans « additional », DSM 6.2.4 ne renvoie pas
+# la description (relevé sur le DS411 le 24/12/2026) ; on la demande, sinon on fait sans.
+GROUP_LIST_PARAMS = {"additional": json.dumps(["description"])}
+
+
+def groups_from(snapshot: dict[str, Any]) -> dict[str, str | None]:
+    """Groupes lus : nom → description (None si ce DSM ne l'a pas donnée)."""
     groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
-    return {g["name"]: g.get("description") or "" for g in groups
-            if isinstance(g, dict) and g.get("name")}
+    return {g["name"]: (g.get("description") or "") if "description" in g else None
+            for g in groups if isinstance(g, dict) and g.get("name")}
 
 
 def members_from(snapshot: dict[str, Any]) -> dict[str, set[str]]:
@@ -121,7 +126,7 @@ def account_changes(current: dict[str, Account], desired: dict[str, Account],
     for group in sorted(wanted_groups):
         if group not in groups:
             changes.append(AccountChange("gcreate", "", group, None, wanted_groups[group]))
-        elif wanted_groups[group] != groups[group]:
+        elif wanted_groups[group] != groups[group] and wanted_groups[group] is not None:
             changes.append(AccountChange("gfield", "", group, groups[group], wanted_groups[group]))
     for name in sorted(desired):
         want, have = desired[name], current.get(name)
@@ -149,6 +154,8 @@ def refusal(change: AccountChange, me: str, admins: set[str]) -> str:
     """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
     if change.action in ("gcreate", "gfield") and change.key in SYSTEM_GROUPS:
         return f"groupe {change.key} : géré par DSM"
+    if change.action == "gfield" and change.before is None:
+        return "description illisible sur ce DSM : à modifier dans DSM"
     if change.action in ("join", "leave") and change.key == PROTECTED_GROUP:
         return "groupe administrators : à régler dans DSM"
     if change.action in ("join", "leave") and change.key == AUTO_GROUP:
@@ -211,10 +218,17 @@ def read_account(client: DsmClient, name: str) -> Account | None:
     return found.get(name)
 
 
-def read_group(client: DsmClient, name: str) -> str | None:
-    """Description du groupe, ou None s'il n'existe pas."""
-    data = client.call(GROUP_API, "list", version=client.best_version(GROUP_API, 1) or 1)
-    return groups_from({"groups": data or {}}).get(name)
+def read_group(client: DsmClient, name: str) -> tuple[bool, str | None]:
+    """(le groupe existe ?, sa description ou None si ce DSM ne la donne pas)."""
+    version = client.best_version(GROUP_API, 1) or 1
+    try:
+        data = client.call(GROUP_API, "list", version=version, params=GROUP_LIST_PARAMS)
+    except DsmError as exc:
+        if exc.code in SESSION_ERRORS or exc.kind is not None:
+            raise
+        data = client.call(GROUP_API, "list", version=version)
+    found = groups_from({"groups": data or {}})
+    return name in found, found.get(name)
 
 
 def read_members(client: DsmClient, group: str) -> set[str]:
@@ -247,8 +261,10 @@ def _send(client: DsmClient, change: AccountChange) -> None:
 
 
 def _read_back(client: DsmClient, change: AccountChange) -> Any:
-    if change.action in ("gcreate", "gfield"):
-        return read_group(client, change.key)
+    if change.action == "gcreate":
+        return read_group(client, change.key)[0]  # existe-t-il ? (la description n'est pas toujours lue)
+    if change.action == "gfield":
+        return read_group(client, change.key)[1]
     if change.action in ("join", "leave"):
         return change.user in read_members(client, change.key)
     account = read_account(client, change.user)
@@ -264,29 +280,33 @@ def _read_back(client: DsmClient, change: AccountChange) -> Any:
 def _unchanged(client: DsmClient, change: AccountChange) -> tuple[bool, Any]:
     """L'état du NAS est-il toujours celui d'avant ce changement ?"""
     now = _read_back(client, change)
-    if change.action in ("create", "gcreate"):
+    if change.action == "create":
         return now is None, now
+    if change.action == "gcreate":
+        return not now, now
     if change.action in ("field", "gfield"):
         return now == (change.before or ""), now
     return now == change.before, now
 
 
 def _shown(change: AccountChange, value: Any) -> str:
+    if change.action == "gcreate":
+        return "le groupe existe déjà" if value else "groupe absent"
     if isinstance(value, bool):
         if change.action in ("join", "leave"):
             return "membre" if value else "pas membre"
         return "activé" if value else "désactivé"
     if isinstance(value, Account):
         return "le compte existe déjà"
-    if change.action == "gcreate" and value is not None:
-        return "le groupe existe déjà"
     return "" if value is None else str(value)
 
 
 def _expected(change: AccountChange) -> Any:
     if change.action == "create":
         return change.after
-    if change.action in ("field", "gfield", "gcreate"):
+    if change.action == "gcreate":
+        return True
+    if change.action in ("field", "gfield"):
         return change.after or ""
     return change.after
 

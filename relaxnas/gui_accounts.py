@@ -321,14 +321,16 @@ class AccountsView:
         locked = group in (PROTECTED_GROUP, AUTO_GROUP)
         hint = ("Nouveau groupe, pas encore créé sur le NAS." if new else
                 "Modifie la description ou les membres, puis « Voir les changements prévus ».")
+        if self.acc_gcurrent.get(group, "") is None and not locked:
+            hint += "\nCe DSM ne donne pas la description des groupes : elle se modifie dans DSM."
         if group == PROTECTED_GROUP:
             hint = "Les administrateurs ont tous les droits sur le NAS : ce groupe se règle dans DSM."
         elif group == AUTO_GROUP:
             hint = "Tout le monde fait partie du groupe « users » : DSM le gère seul."
         form = self._acc_head(f"Groupe {group}", hint)
-        self.grp_desc = self._acc_field(form, 0, "Description", self.acc_gwanted.get(group, ""),
+        self.grp_desc = self._acc_field(form, 0, "Description", self.acc_gwanted.get(group) or "",
                                         "Par exemple : Toute la famille")
-        if locked:
+        if locked or self.acc_gcurrent.get(group, "") is None:
             self.grp_desc.configure(state="disabled")
         else:
             self.grp_desc.bind("<KeyRelease>", lambda e: self._acc_on_group_edit(), add="+")
@@ -345,7 +347,8 @@ class AccountsView:
         group = selected[1]
         if group in (PROTECTED_GROUP, AUTO_GROUP):
             return
-        self.acc_gwanted[group] = self.grp_desc.get().strip()
+        if self.acc_gcurrent.get(group, "") is not None:
+            self.acc_gwanted[group] = self.grp_desc.get().strip()
         members = self.acc_wanted.setdefault(group, set())
         for name, var in self.grp_boxes.items():
             (members.add if var.get() else members.discard)(name)
@@ -419,8 +422,10 @@ class AccountsView:
             if change.status not in ("appliqué", "différent") or got is None:
                 continue
             if change.action in ("gcreate", "gfield"):
-                self.acc_gcurrent[change.key] = got
-                self.acc_gwanted[change.key] = got
+                # gcreate relit seulement l'existence : la description est celle envoyée
+                description = change.after if change.action == "gcreate" else got
+                self.acc_gcurrent[change.key] = description
+                self.acc_gwanted[change.key] = description
                 if change.key not in self.entities["groups"]:
                     self.entities["groups"].append(change.key)
                 self.acc_members.setdefault(change.key, set())
