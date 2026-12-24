@@ -172,7 +172,8 @@ def test_create_stops_if_account_appeared_meanwhile():
 def group_nas():
     nas = FakeNas()
     nas._api_cache["SYNO.Core.Group"] = {"maxVersion": 1, "minVersion": 1, "path": "entry.cgi"}
-    nas.group_desc = {"administrators": "", "users": "", "compta": "Compta"}
+    nas.group_desc = {"administrators": "System default admin group", "users": "System default group",
+                      "compta": "Compta"}
     original = nas._send
 
     def send(api, method, version, params, transport, path=None):
@@ -257,3 +258,15 @@ def test_dsm6_group_list_without_description():
     assert "illisible" in refusal(edit, "x", set())
     plan = account_changes({}, {}, {}, {}, {}, {"compta": None}, {"compta": None})
     assert plan == []
+
+
+def test_dsm6_empty_descriptions_are_not_trusted():
+    """DS411 : toutes les descriptions arrivent vides, même celle d'administrators."""
+    from relaxnas.accounts import groups_from
+
+    dsm6 = {"groups": {"groups": [{"name": n, "description": ""}
+                                  for n in ("administrators", "http", "relaxfamille", "users")]}}
+    assert set(groups_from(dsm6).values()) == {None}
+    dsm7 = {"groups": {"groups": [{"name": "administrators", "description": "System default admin group"},
+                                  {"name": "famille", "description": ""}]}}
+    assert groups_from(dsm7) == {"administrators": "System default admin group", "famille": ""}
