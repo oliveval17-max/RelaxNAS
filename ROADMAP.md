@@ -187,6 +187,14 @@ Aucune écriture, seulement de la lecture et des recommandations.
   - [ ] Désactiver la 2FA depuis le compte de secours, pour confirmer le conseil donné dans l'infobulle
 - [ ] Connexion 2FA dans l'interface graphique
 
+### Suppression sans risque (décision du 24/12/2026 : option B)
+
+RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se supprime dans DSM.
+- [ ] **Dossier partagé vide** : vérifié vide sur le NAS juste avant (aucun fichier, hors corbeille et fichiers techniques de DSM), confirmation en tapant le nom du dossier ; un dossier qui contient le moindre fichier reste à supprimer dans DSM. Requête de suppression à relever d'abord par un essai (`SYNO.Core.Share` `delete`)
+- [ ] **Compte jamais utilisé** : jamais connecté et sans aucun fichier (dossier personnel vide ou absent), confirmation en tapant le nom ; jamais un administrateur ni le compte utilisé par RelaxNAS
+- [ ] **Groupe vide** : sans membre et sans droit sur aucun dossier ; jamais administrators, users ni http
+- [ ] Ces suppressions n'ont pas de retour arrière : l'écran le dit avant la confirmation
+
 ### Revue de Mistral (23/12/2026) : durcissement
 
 - [x] Batterie de tests « pièges » dédiée au garde-fou du client (tests/test_dsm_client.py)
