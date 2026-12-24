@@ -173,6 +173,7 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Limite de vitesse par utilisateur et par groupe
 - [x] Onglets dans l'ordre d'un débutant : Comptes → Droits des dossiers → Bilan de sécurité (puis « Dossiers » entre Comptes et Droits)
 - [ ] Volume : RelaxNAS vérifie qu'il en existe un ; sinon, guide pas à pas pour le créer dans DSM (chemin exact, SHR et Btrfs conseillés). RelaxNAS ne crée jamais de groupe de stockage ni de volume (cela efface les disques). L'installation de DSM et le premier compte administrateur restent à l'assistant de Synology
+- [ ] Essai `--essai-dossiers` (créer « RelaxEssai », description, corbeille) sur le DS411 (DSM 6), puis le DS415+ (DSM 7)
 - [ ] Création et modification de dossiers partagés : nom, description, volume, corbeille, masqué, chiffrement
 - [ ] Quotas par dossier partagé
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS

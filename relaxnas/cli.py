@@ -86,6 +86,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
               "« relaxgroupe », les modifie et relit le NAS ; rien d'autre, aucune suppression"),
     )
     parser.add_argument(
+        "--essai-dossiers",
+        action="store_true",
+        help=("Essai des dossiers partagés v0.4 : crée le dossier « RelaxEssai », change sa "
+              "description et sa corbeille, relit le NAS ; rien d'autre, aucune suppression"),
+    )
+    parser.add_argument(
         "--depuis",
         type=Path,
         default=None,
@@ -110,6 +116,7 @@ def run(args: argparse.Namespace) -> int:
                                          ("--rapport", getattr(args, "rapport", False)),
                                          ("--essai-ecriture", getattr(args, "essai_ecriture", False)),
                                          ("--essai-comptes", getattr(args, "essai_comptes", False)),
+                                         ("--essai-dossiers", getattr(args, "essai_dossiers", False)),
                                          ("--diagnostic", getattr(args, "diagnostic", False))) if on]
         if ignored:
             print(f"Attention : avec --gui, {', '.join(ignored)} "
@@ -184,6 +191,12 @@ def run(args: argparse.Namespace) -> int:
         finally:
             client.logout()
 
+    if getattr(args, "essai_dossiers", False):
+        try:
+            return run_folders_test(client, args.output)
+        finally:
+            client.logout()
+
     if args.essai_comptes:
         try:
             return run_accounts_test(client, args.output)
@@ -239,6 +252,35 @@ def run_write_test(client: DsmClient, output: Path) -> int:
     path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Compte rendu enregistré : {path.resolve()}")
     return 0 if ok and result.restored else 1
+
+
+def run_folders_test(client: DsmClient, output: Path) -> int:
+    from datetime import datetime
+
+    from .dsm_client import ESSAI_SHARE
+    from .essai_dossiers import run_folders_test as run
+
+    print(f"\nEssai des dossiers : RelaxNAS va créer le dossier partagé « {ESSAI_SHARE} » (vide), "
+          "changer sa description, désactiver puis réactiver sa corbeille, en relisant le NAS "
+          "après chaque étape. Aucun autre dossier n'est touché, rien n'est supprimé. À la fin, "
+          "tu supprimeras toi-même ce dossier dans DSM.")
+    if input("Pour lancer l'essai, tape OUI : ").strip().upper() != "OUI":
+        print("Essai annulé : rien n'a été modifié.")
+        return 0
+    try:
+        result = run(client)
+    except DsmError as exc:
+        print(f"[ERREUR] {exc}", file=sys.stderr)
+        return 2
+    if result.stopped:
+        print(f"[ARRÊT] {result.stopped}")
+    ok = bool(result.steps) and all(step.ok for step in result.steps) and not result.stopped
+    print("\nRÉSULTAT : l'essai est réussi." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"relaxnas_essai_dossiers_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Compte rendu enregistré : {path.resolve()}")
+    return 0 if ok else 1
 
 
 def run_accounts_test(client: DsmClient, output: Path) -> int:
