@@ -13,6 +13,7 @@ Lancement : python -m relaxnas --gui
 from __future__ import annotations
 
 import threading
+import sys
 import tkinter as tk
 from dataclasses import astuple
 from pathlib import Path
@@ -176,6 +177,48 @@ def is_disabled(user: dict[str, Any]) -> bool:
     return expired is True or (isinstance(expired, str) and expired.lower() == "now")
 
 
+def _masked(widget: Any) -> bool:
+    """Champ de mot de passe masqué (même quand il affiche encore son texte d'aide)."""
+    if getattr(widget, "_placeholder_text_active", False):
+        return bool(getattr(widget, "_pre_placeholder_arguments", {}).get("show"))
+    inner = getattr(widget, "_entry", None)
+    return inner is not None and inner.cget("show") != ""
+
+
+def add_context_menu(widget: Any, editable: bool = True) -> None:
+    """Clic droit dans un champ ou une zone de texte : Couper, Copier, Coller, Tout sélectionner.
+    Un mot de passe masqué ne se copie pas : seuls Coller et Tout sélectionner sont proposés."""
+    inner = getattr(widget, "_entry", None) or getattr(widget, "_textbox", None) or widget
+
+    def select_all() -> None:
+        if isinstance(inner, tk.Text):
+            inner.tag_add("sel", "1.0", "end-1c")
+        else:
+            inner.select_range(0, "end")
+            inner.icursor("end")
+
+    def show(event: tk.Event) -> str:
+        masked = _masked(widget)
+        menu = tk.Menu(inner, tearoff=0)
+        if editable and not masked:
+            menu.add_command(label="Couper", command=lambda: inner.event_generate("<<Cut>>"))
+        if not masked:
+            menu.add_command(label="Copier", command=lambda: inner.event_generate("<<Copy>>"))
+        if editable:
+            menu.add_command(label="Coller", command=lambda: inner.event_generate("<<Paste>>"))
+        menu.add_separator()
+        menu.add_command(label="Tout sélectionner", command=select_all)
+        inner.focus_set()
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    for button in ("<Button-3>",) + (("<Button-2>",) if sys.platform == "darwin" else ()):
+        inner.bind(button, show, add="+")
+
+
 class RelaxNasApp(AccountsView):
     C = {"BG": BG, "SURFACE": SURFACE, "SURFACE_HI": SURFACE_HI, "BORDER": BORDER, "ACCENT": ACCENT,
          "ACCENT_HOVER": ACCENT_HOVER, "FG": FG, "FG_DIM": FG_DIM, "FG_MUTED": FG_MUTED,
@@ -281,6 +324,7 @@ class RelaxNasApp(AccountsView):
                              font=self.f_body)
         entry.bind("<FocusIn>", lambda e: entry.configure(border_color=ACCENT), add="+")
         entry.bind("<FocusOut>", lambda e: entry.configure(border_color=BORDER), add="+")
+        add_context_menu(entry)
         return entry
 
     def _label(self, parent, text, font=None, color=FG, **kw) -> ctk.CTkLabel:
@@ -1216,6 +1260,7 @@ class RelaxNasApp(AccountsView):
         text = ctk.CTkTextbox(win, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS,
                               border_width=1, border_color=BORDER,
                               font=ctk.CTkFont(family="Consolas", size=12), wrap="word")
+        add_context_menu(text, editable=False)
         text.pack(fill="both", expand=True, padx=20, pady=(0, 12))
         text.tag_config("ajout", foreground=OK_GREEN)
         text.tag_config("retrait", foreground=DANGER)
@@ -1258,6 +1303,7 @@ class RelaxNasApp(AccountsView):
         text = ctk.CTkTextbox(win, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS,
                               border_width=1, border_color=BORDER,
                               font=ctk.CTkFont(family="Consolas", size=12), wrap="word")
+        add_context_menu(text, editable=False)
         text.pack(fill="both", expand=True, padx=20, pady=(0, 12))
         text.tag_config("ajout", foreground=OK_GREEN)
         text.tag_config("retrait", foreground=DANGER)
@@ -1357,6 +1403,7 @@ class RelaxNasApp(AccountsView):
         box = ctk.CTkTextbox(win, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS, height=150,
                              border_width=1, border_color=BORDER, wrap="word",
                              font=ctk.CTkFont(family="Consolas", size=12))
+        add_context_menu(box, editable=False)
         box.pack(fill="both", expand=True, padx=20)
         box.insert("end", "\n".join(c.label() for c in changes))
         box.configure(state="disabled")
@@ -1472,6 +1519,7 @@ class RelaxNasApp(AccountsView):
         box = ctk.CTkTextbox(res, fg_color=SURFACE, text_color=FG, corner_radius=RADIUS,
                              border_width=1, border_color=BORDER, wrap="word",
                              font=ctk.CTkFont(family="Consolas", size=12))
+        add_context_menu(box, editable=False)
         box.pack(fill="both", expand=True, padx=20)
         if error is not None:
             box.insert("end", f"{error}\n\n")

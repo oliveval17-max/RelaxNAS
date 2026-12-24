@@ -492,3 +492,25 @@ def test_gui_hides_http_group(root):
         {"name": "administrators"}, {"name": "http"}, {"name": "users"}]}))
     assert "http" not in app.entities["groups"] and "http" not in app.acc_groups
     assert "administrators" in app.acc_groups  # reste visible (verrouillé) : on voit qui est admin
+
+
+def test_right_click_menu_in_fields(root, monkeypatch):
+    import tkinter as tk
+
+    from relaxnas.gui import RelaxNasApp
+
+    shown = []
+    monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, x, y: shown.append(
+        [self.entrycget(i, "label") for i in range(self.index("end") + 1)
+         if self.type(i) == "command"]))
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app._acc_select(None)
+    root.update()
+    for field in (app.new_name, app.new_pwd):
+        field._entry.event_generate("<Button-3>", x=5, y=5)
+    assert shown[0] == ["Couper", "Copier", "Coller", "Tout sélectionner"]
+    assert shown[1] == ["Coller", "Tout sélectionner"]  # mot de passe masqué : pas de copie
+    app._acc_generate()  # affiché en clair : copie possible
+    app.new_pwd._entry.event_generate("<Button-3>", x=5, y=5)
+    assert shown[2][:2] == ["Couper", "Copier"]
