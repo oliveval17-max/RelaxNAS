@@ -25,11 +25,13 @@ import customtkinter as ctk
 from . import verified
 from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
-from . import accounts, settings
+from . import accounts, folders, settings
 from .accounts import AccountChange
+from .folders import FolderChange
 from .apply import (Change, apply_changes, changes_from, group_handoffs, line, refusal,
                     rollback_of, save_journal)
 from .gui_accounts import AccountsView
+from .gui_folders import FoldersView
 from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
 from .inventory import API_NAMES, Inventory
@@ -74,8 +76,9 @@ SPECIAL_RIGHTS = {
                "Des droits fins ont été réglés dans DSM (case « Personnalisé »). RelaxNAS ne les "
                "modifie pas, pour ne rien casser : à changer dans DSM si besoin."),
 }
-# Ordre d'un débutant : qui (comptes), puis qui a accès à quoi (droits), puis vérifier (bilan).
-VIEWS = {"accounts": "Comptes", "rights": "Droits des dossiers", "security": "Bilan de sécurité"}
+# Ordre d'un débutant : qui (comptes), quoi (dossiers), qui a accès à quoi (droits), vérifier (bilan).
+VIEWS = {"accounts": "Comptes", "folders": "Dossiers", "rights": "Droits des dossiers",
+         "security": "Bilan de sécurité"}
 KINDS = {"users": "Utilisateurs", "groups": "Groupes"}
 MODES = {"person": "Par personne", "folder": "Par dossier"}
 
@@ -219,7 +222,16 @@ def add_context_menu(widget: Any, editable: bool = True) -> None:
         inner.bind(button, show, add="+")
 
 
-class RelaxNasApp(AccountsView):
+def domain_of(changes: list) -> str:
+    """Quel genre de changements : droits des dossiers, comptes ou dossiers."""
+    if changes and isinstance(changes[0], AccountChange):
+        return "accounts"
+    if changes and isinstance(changes[0], FolderChange):
+        return "folders"
+    return "rights"
+
+
+class RelaxNasApp(AccountsView, FoldersView):
     C = {"BG": BG, "SURFACE": SURFACE, "SURFACE_HI": SURFACE_HI, "BORDER": BORDER, "ACCENT": ACCENT,
          "ACCENT_HOVER": ACCENT_HOVER, "FG": FG, "FG_DIM": FG_DIM, "FG_MUTED": FG_MUTED,
          "OK_GREEN": OK_GREEN, "DANGER": DANGER, "WARN": WARN, "FIELD_BG": FIELD_BG}
@@ -587,6 +599,7 @@ class RelaxNasApp(AccountsView):
         self.findings = verified.apply(snapshot, run_audit(snapshot))
         self.kind = "users"
         self.load_accounts(snapshot)
+        self.load_folders(snapshot)
         self._screen_matrix()
 
     # ------------------------------------------------------------------
@@ -655,6 +668,8 @@ class RelaxNasApp(AccountsView):
             self._build_security()
         elif self.view == "accounts":
             self._build_accounts()
+        elif self.view == "folders":
+            self._build_folders()
         else:
             self._build_rights()
 
@@ -764,6 +779,9 @@ class RelaxNasApp(AccountsView):
         ("Comptes",
          "Crée les comptes des personnes (« + Nouvel utilisateur ») et range-les dans des groupes. "
          "Un compte n'est jamais supprimé par RelaxNAS : on le désactive."),
+        ("Dossiers",
+         "Crée les dossiers partagés (« + Nouveau dossier ») : Photos, Documents… Au départ, seuls "
+         "les administrateurs y ont accès. Un dossier n'est jamais supprimé par RelaxNAS."),
         ("Droits des dossiers",
          "« Par personne » : ce que chacun peut faire sur chaque dossier. « Par dossier » : qui a "
          "accès à un dossier. Lecture = ouvrir et copier ; Écriture = aussi ajouter, modifier, supprimer."),
@@ -1494,8 +1512,8 @@ class RelaxNasApp(AccountsView):
         client = DsmClient(ep["host"], port=ep["port"], scheme=ep["scheme"], verify=ep["verify"],
                            write_enabled=True)
         client.writable_shares = frozenset(self.authorized_shares)
-        on_accounts = bool(changes) and isinstance(changes[0], AccountChange)
-        if on_accounts:
+        domain = domain_of(changes)
+        if domain != "rights":
             client.writable_shares = frozenset()
         error, journal, before = None, None, None
         try:
@@ -1503,8 +1521,10 @@ class RelaxNasApp(AccountsView):
             client.login(ep["account"], password)
             if action == "application":
                 before = save_snapshot(self.snapshot, Path("."))
-            if on_accounts:
+            if domain == "accounts":
                 accounts.apply_account_changes(client, changes, ep["account"], self._admins())
+            elif domain == "folders":
+                folders.apply_folder_changes(client, changes)
             else:
                 apply_changes(client, changes)
         except DsmError as exc:
@@ -1517,8 +1537,8 @@ class RelaxNasApp(AccountsView):
             info = self.snapshot.get("dsm_info", {}) or {}
             nas = f"{info.get('hostname', ep['host'])} · {info.get('model', '')}"
             try:
-                journal = (accounts.save_journal if on_accounts else save_journal)(
-                    changes, nas, action, Path("."))
+                journal = {"accounts": accounts.save_journal, "folders": folders.save_journal,
+                           "rights": save_journal}[domain](changes, nas, action, Path("."))
             except OSError:
                 journal = None
         self.root.after(0, lambda: self._on_applied(changes, action, error, journal, before, win))
@@ -1527,10 +1547,13 @@ class RelaxNasApp(AccountsView):
                     journal: Path | None, before: Path | None, win: tk.Misc) -> None:
         if win.winfo_exists():
             win.destroy()
-        on_accounts = bool(changes) and isinstance(changes[0], AccountChange)
+        domain = domain_of(changes)
+        on_accounts = domain == "accounts"
         if on_accounts:
             self._accounts_applied(changes)
-        for change in ([] if on_accounts else changes):  # l'écran reflète ce que le NAS a relu
+        if domain == "folders":
+            self._folders_applied(changes)
+        for change in (changes if domain == "rights" else []):  # l'écran reflète ce que le NAS a relu
             if change.read_back is not None:
                 for matrix in (self.current, self.desired):
                     matrix[change.kind].setdefault(change.share, {})[change.name] = change.read_back
@@ -1542,6 +1565,8 @@ class RelaxNasApp(AccountsView):
             self._refresh_changed_count()
         elif self.view == "accounts" and on_accounts:
             self._fill_accounts()
+        elif self.view == "folders" and domain == "folders":
+            self._fill_folders()
 
         done = [c for c in changes if c.status == "appliqué"]
         ok = error is None and len(done) == len(changes)
@@ -1560,7 +1585,14 @@ class RelaxNasApp(AccountsView):
         box.pack(fill="both", expand=True, padx=20)
         if error is not None:
             box.insert("end", f"{error}\n\n")
-        box.insert("end", "\n".join((accounts.line if on_accounts else line)(c) for c in changes))
+        line_of = {"accounts": accounts.line, "folders": folders.line, "rights": line}[domain]
+        box.insert("end", "\n".join(line_of(c) for c in changes))
+        if domain == "folders" and action == "application" and any(
+                c.action == "create" and c.status == "appliqué" for c in changes):
+            box.insert("end", "\n\nUn dossier créé n'est accessible qu'aux administrateurs. Pour "
+                              "choisir qui y a accès : onglet « Droits des dossiers » → « Par dossier ». "
+                              "RelaxNAS ne supprime jamais un dossier : « Revenir en arrière » ne "
+                              "défait que les réglages. Pour le supprimer : DSM → Dossier partagé.")
         if on_accounts and action == "application":
             if any(c.action == "create" and c.status == "appliqué" for c in changes):
                 box.insert("end", "\n\nUn compte créé n'est jamais supprimé par RelaxNAS : « Revenir "
@@ -1576,7 +1608,8 @@ class RelaxNasApp(AccountsView):
         buttons = ctk.CTkFrame(res, fg_color="transparent")
         buttons.pack(fill="x", padx=20, pady=(8, 16))
         self._secondary(buttons, "Fermer", res.destroy, width=120).pack(side="right")
-        back = (accounts.rollback_of if on_accounts else rollback_of)(changes)
+        back = {"accounts": accounts.rollback_of, "folders": folders.rollback_of,
+                "rights": rollback_of}[domain](changes)
         if action == "application" and back:
             tip(self._primary(buttons, "Revenir en arrière",
                               lambda: self._confirm_apply(back, "retour arrière", res), width=180),

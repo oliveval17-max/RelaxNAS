@@ -191,7 +191,8 @@ class AccountsView:
         head = ctk.CTkFrame(self.acc_main, fg_color="transparent")
         head.pack(fill="x", padx=20, pady=(16, 4))
         self._label(head, title, font=self.f_h1).pack(anchor="w")
-        self._label(head, hint, font=self.f_small, color=self.C["FG_DIM"], justify="left").pack(anchor="w")
+        self._label(head, hint, font=self.f_small, color=self.C["FG_DIM"], justify="left",
+                    wraplength=640).pack(anchor="w")
         form = ctk.CTkScrollableFrame(self.acc_main, fg_color="transparent",
                                       scrollbar_button_color=self.C["BORDER"])
         form.pack(fill="both", expand=True, padx=12, pady=(4, 8))

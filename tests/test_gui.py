@@ -521,8 +521,8 @@ def test_help_starts_with_what_stays_in_dsm(root):
 
     app = RelaxNasApp(root)
     assert "Avant RelaxNAS" in app.HELP_BEFORE[0] and "efface" in app.HELP_BEFORE[1]
-    assert [t for t, _ in app.HELP_STEPS][:4] == ["Se connecter", "Comptes", "Droits des dossiers",
-                                                  "Préparer, puis appliquer"]
+    assert [t for t, _ in app.HELP_STEPS][:5] == ["Se connecter", "Comptes", "Dossiers",
+                                                  "Droits des dossiers", "Préparer, puis appliquer"]
     assert any("Centre des journaux" in tip for tip in app.HELP_TIPS)
     app.show_help().destroy()
 
@@ -611,3 +611,33 @@ def test_gui_group_description_unreadable_on_dsm6(root):
     app.grp_boxes["Alice"].set(True)
     app._acc_on_group_edit()  # les membres restent modifiables
     assert [c.label() for c in app.account_plan()] == ["Alice : entre dans le groupe famille"]
+
+
+def test_gui_folders_tab(root):
+    from relaxnas.gui import RelaxNasApp
+
+    snap = dict(FOLDER_SNAPSHOT)
+    snap["shares"] = {"shares": [{"name": "RelaxTest", "desc": "Essai", "vol_path": "/volume1",
+                                  "enable_recycle_bin": True, "recycle_bin_admin_only": True}]}
+    app = RelaxNasApp(root)
+    app.load_snapshot(snap)
+    app._on_view("Dossiers")
+    root.update_idletasks()
+    from relaxnas.gui import VIEWS
+    VIEWS_ORDER = VIEWS.values()
+    assert list(VIEWS_ORDER) == ["Comptes", "Dossiers", "Droits des dossiers", "Bilan de sécurité"]
+    assert app.fold_selected == "RelaxTest"
+    app.fold_desc.delete(0, "end")
+    app.fold_desc.insert(0, "Essai 2")
+    app._fold_on_edit()
+    assert app.lbl_changed.cget("text") == "1 changement prévu"
+    app._fold_select(None)
+    app.fold_name.insert(0, "homes")
+    app._fold_add_new()
+    assert "réservé" in app.fold_error.cget("text")
+    app.fold_name.delete(0, "end")
+    app.fold_name.insert(0, "Photos de famille")
+    app._fold_add_new()
+    assert app.fold_selected == "Photos de famille"
+    assert [c.label() for c in app.folder_plan()] == [
+        "Nouveau dossier « Photos de famille » sur /volume1", "RelaxTest : description « Essai » → « Essai 2 »"]
