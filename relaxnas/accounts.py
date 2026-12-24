@@ -34,7 +34,8 @@ CREATE_FLAGS = {"cannot_chg_passwd": False, "passwd_never_expire": True,
                 "notify_by_email": False, "send_password": False}
 # Noms de compte acceptés par RelaxNAS : prudents (DSM en accepte davantage).
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-ORDER = {"create": 0, "field": 1, "join": 2, "leave": 3, "enabled": 4}
+ORDER = {"create": 0, "gcreate": 1, "field": 2, "gfield": 3, "join": 4, "leave": 5, "enabled": 6}
+SYSTEM_GROUPS = (PROTECTED_GROUP, AUTO_GROUP, "http")  # jamais créés ni modifiés ici
 
 
 @dataclass
@@ -46,9 +47,9 @@ class Account:
 
 @dataclass
 class AccountChange:
-    action: str  # create, field, enabled, join, leave
-    user: str
-    key: str = ""  # champ (description, email) ou groupe (join, leave)
+    action: str  # create, field, enabled, join, leave ; groupes : gcreate, gfield
+    user: str  # compte concerné ("" pour gcreate et gfield)
+    key: str = ""  # champ (description, email) ou groupe (join, leave, gcreate, gfield)
     before: Any = None
     after: Any = None
     password: str = field(default="", repr=False)  # création seulement, jamais enregistré
@@ -60,6 +61,10 @@ class AccountChange:
         if self.action == "create":
             state = "activé" if self.after.enabled else "désactivé"
             return f"Nouveau compte « {self.user} » ({state})"
+        if self.action == "gcreate":
+            return f"Nouveau groupe « {self.key} »" + (f" ({self.after})" if self.after else "")
+        if self.action == "gfield":
+            return f"Groupe {self.key} : description « {self.before or ''} » → « {self.after or ''} »"
         if self.action == "field":
             return (f"{self.user} : {FIELD_LABELS.get(self.key, self.key)} "
                     f"« {self.before or ''} » → « {self.after or ''} »")
@@ -90,6 +95,13 @@ def accounts_from(snapshot: dict[str, Any]) -> dict[str, Account]:
     return result
 
 
+def groups_from(snapshot: dict[str, Any]) -> dict[str, str]:
+    """Groupes lus : nom → description."""
+    groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
+    return {g["name"]: g.get("description") or "" for g in groups
+            if isinstance(g, dict) and g.get("name")}
+
+
 def members_from(snapshot: dict[str, Any]) -> dict[str, set[str]]:
     members = snapshot.get("group_members") or {}
     return {g: set(names or []) for g, names in members.items()} if isinstance(members, dict) else {}
@@ -97,11 +109,20 @@ def members_from(snapshot: dict[str, Any]) -> dict[str, set[str]]:
 
 def account_changes(current: dict[str, Account], desired: dict[str, Account],
                     members: dict[str, set[str]], wanted: dict[str, set[str]],
-                    passwords: dict[str, str] | None = None) -> list[AccountChange]:
+                    passwords: dict[str, str] | None = None,
+                    groups: dict[str, str] | None = None,
+                    wanted_groups: dict[str, str] | None = None) -> list[AccountChange]:
     """Différences entre l'état lu et l'état voulu. Les nouveaux comptes sont dans `desired`
-    mais pas dans `current` ; leur mot de passe est dans `passwords`."""
+    mais pas dans `current` ; leur mot de passe est dans `passwords`. Même chose pour les
+    groupes (nom → description) : nouveaux dans `wanted_groups` mais pas dans `groups`."""
     passwords = passwords or {}
+    groups, wanted_groups = groups or {}, wanted_groups if wanted_groups is not None else dict(groups or {})
     changes: list[AccountChange] = []
+    for group in sorted(wanted_groups):
+        if group not in groups:
+            changes.append(AccountChange("gcreate", "", group, None, wanted_groups[group]))
+        elif wanted_groups[group] != groups[group]:
+            changes.append(AccountChange("gfield", "", group, groups[group], wanted_groups[group]))
     for name in sorted(desired):
         want, have = desired[name], current.get(name)
         if have is None:
@@ -126,6 +147,8 @@ def account_changes(current: dict[str, Account], desired: dict[str, Account],
 
 def refusal(change: AccountChange, me: str, admins: set[str]) -> str:
     """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
+    if change.action in ("gcreate", "gfield") and change.key in SYSTEM_GROUPS:
+        return f"groupe {change.key} : géré par DSM"
     if change.action in ("join", "leave") and change.key == PROTECTED_GROUP:
         return "groupe administrators : à régler dans DSM"
     if change.action in ("join", "leave") and change.key == AUTO_GROUP:
@@ -155,6 +178,17 @@ def check_new_user(name: str, existing: set[str], password: str, confirm: str) -
     return ""
 
 
+def check_new_group(name: str, existing: set[str]) -> str:
+    """Message d'erreur du formulaire « Nouveau groupe », ou chaîne vide."""
+    if not name:
+        return "Indique un nom."
+    if not NAME_RE.match(name):
+        return "Nom : lettres, chiffres, point, tiret ou tiret bas, sans espace ni accent."
+    if name.lower() in {n.lower() for n in set(existing) | set(SYSTEM_GROUPS)}:
+        return "Ce groupe existe déjà sur le NAS."
+    return ""
+
+
 def generate_password(length: int = 16) -> str:
     """Mot de passe solide : au moins une majuscule, une minuscule, un chiffre, un signe."""
     signs = "!#%+-=?@_"
@@ -177,6 +211,12 @@ def read_account(client: DsmClient, name: str) -> Account | None:
     return found.get(name)
 
 
+def read_group(client: DsmClient, name: str) -> str | None:
+    """Description du groupe, ou None s'il n'existe pas."""
+    data = client.call(GROUP_API, "list", version=client.best_version(GROUP_API, 1) or 1)
+    return groups_from({"groups": data or {}}).get(name)
+
+
 def read_members(client: DsmClient, group: str) -> set[str]:
     data = client.call(MEMBER_API, "list", version=client.best_version(MEMBER_API, 1) or 1,
                        params={"group": group, "offset": 0, "limit": -1})
@@ -196,6 +236,10 @@ def _send(client: DsmClient, change: AccountChange) -> None:
     elif change.action == "enabled":
         client.call(USER_API, "set", version=user_v, http_method="compound",
                     params={"name": change.user, "expired": "normal" if change.after else "now"})
+    elif change.action in ("gcreate", "gfield"):
+        client.call(GROUP_API, "create" if change.action == "gcreate" else "set",
+                    version=client.best_version(GROUP_API, 1) or 1, http_method="compound",
+                    params={"name": change.key, "description": change.after or ""})
     else:
         client.call(MEMBER_API, "add" if change.action == "join" else "remove",
                     version=client.best_version(MEMBER_API, 1) or 1, http_method="compound",
@@ -203,6 +247,8 @@ def _send(client: DsmClient, change: AccountChange) -> None:
 
 
 def _read_back(client: DsmClient, change: AccountChange) -> Any:
+    if change.action in ("gcreate", "gfield"):
+        return read_group(client, change.key)
     if change.action in ("join", "leave"):
         return change.user in read_members(client, change.key)
     account = read_account(client, change.user)
@@ -218,9 +264,9 @@ def _read_back(client: DsmClient, change: AccountChange) -> Any:
 def _unchanged(client: DsmClient, change: AccountChange) -> tuple[bool, Any]:
     """L'état du NAS est-il toujours celui d'avant ce changement ?"""
     now = _read_back(client, change)
-    if change.action == "create":
+    if change.action in ("create", "gcreate"):
         return now is None, now
-    if change.action == "field":
+    if change.action in ("field", "gfield"):
         return now == (change.before or ""), now
     return now == change.before, now
 
@@ -232,13 +278,15 @@ def _shown(change: AccountChange, value: Any) -> str:
         return "activé" if value else "désactivé"
     if isinstance(value, Account):
         return "le compte existe déjà"
+    if change.action == "gcreate" and value is not None:
+        return "le groupe existe déjà"
     return "" if value is None else str(value)
 
 
 def _expected(change: AccountChange) -> Any:
     if change.action == "create":
         return change.after
-    if change.action == "field":
+    if change.action in ("field", "gfield", "gcreate"):
         return change.after or ""
     return change.after
 
@@ -250,9 +298,10 @@ class _Stop(Exception):
 def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: str, admins: set[str],
                           say: Callable[[str], None] = lambda _: None) -> list[AccountChange]:
     """Applique un par un, relit après chacun, s'arrête au premier écart."""
-    client.writable_users = frozenset(c.user for c in changes)
-    client.writable_groups = frozenset(c.key for c in changes if c.action in ("join", "leave")
-                                       and c.key not in (PROTECTED_GROUP, AUTO_GROUP))
+    client.writable_users = frozenset(c.user for c in changes if c.user)
+    client.writable_groups = frozenset(c.key for c in changes
+                                       if c.action in ("join", "leave", "gcreate", "gfield")
+                                       and c.key not in SYSTEM_GROUPS)
     for index, change in enumerate(changes):
         reason = refusal(change, me, admins)
         if reason:
@@ -300,9 +349,11 @@ def line(change: AccountChange) -> str:
 
 def rollback_of(changes: list[AccountChange]) -> list[AccountChange]:
     """Changements inverses, dans l'ordre inverse. Un compte créé n'est pas supprimé :
-    il est désactivé (à supprimer dans DSM si besoin)."""
+    il est désactivé (à supprimer dans DSM si besoin). Un groupe créé reste aussi."""
     back = []
     for c in reversed([c for c in changes if c.status in ("appliqué", "différent")]):
+        if c.action == "gcreate":
+            continue  # jamais supprimé : il reste, vide après le retour arrière des membres
         if c.action == "create":
             if c.after.enabled:
                 back.append(AccountChange("enabled", c.user, "", True, False))

@@ -540,3 +540,31 @@ def test_help_at_start_can_be_turned_off(root):
     assert settings.load()["help_at_start"] is False
     win.destroy()
     assert "te guide et prend le relais à partir de l'étape 1" in app.HELP_BEFORE[1]
+
+
+def test_gui_new_group_with_members(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, groups={"groups": [
+        {"name": "administrators"}, {"name": "users"}, {"name": "http"}]},
+        group_members={"administrators": ["Gerant"], "users": ["Alice", "Gerant", "Bob"]}))
+    app._acc_select(("group", None))
+    root.update_idletasks()
+    app.newg_name.insert(0, "Users")
+    app._acc_add_new_group()
+    assert "existe déjà" in app.newg_error.cget("text")
+    app.newg_name.delete(0, "end")
+    app.newg_name.insert(0, "famille")
+    app.newg_desc.insert(0, "Toute la famille")
+    app.newg_boxes["Alice"].set(True)
+    app._acc_add_new_group()
+    assert app.acc_selected == ("group", "famille") and ("group", "famille") in app.acc_buttons
+    assert ("group", "http") not in app.acc_buttons
+    labels = [c.label() for c in app.account_plan()]
+    assert labels == ["Nouveau groupe « famille » (Toute la famille)", "Alice : entre dans le groupe famille"]
+    app.grp_boxes["Bob"].set(True)  # case cochée dans la fiche du nouveau groupe
+    app._acc_on_group_edit()
+    assert "Bob : entre dans le groupe famille" in [c.label() for c in app.account_plan()]
+    app._acc_select(("group", "administrators"))
+    assert app.grp_desc.cget("state") == "disabled"

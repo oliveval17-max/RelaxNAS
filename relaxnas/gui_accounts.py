@@ -14,11 +14,13 @@ from typing import Any
 import customtkinter as ctk
 
 from .accounts import (AUTO_GROUP, PROTECTED_GROUP, Account, AccountChange, account_changes,
-                       accounts_from, check_new_user, generate_password, members_from, refusal)
+                       accounts_from, check_new_group, check_new_user, generate_password,
+                       groups_from, members_from, refusal)
 from .audit import SYSTEM_GROUPS
 from .textes import accord, nb
 
 NEW = None  # sélection « Nouvel utilisateur »
+NEW_GROUP = ("group", None)  # sélection « Nouveau groupe » ; un groupe choisi : ("group", nom)
 
 
 class AccountsView:
@@ -32,18 +34,23 @@ class AccountsView:
         self.acc_members: dict[str, set[str]] = members_from(snapshot)
         self.acc_wanted = {g: set(n) for g, n in self.acc_members.items()}
         self.acc_passwords: dict[str, str] = {}
-        groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
-        self.acc_groups = [n for n in ([g["name"] for g in groups if isinstance(g, dict) and g.get("name")]
-                                       or sorted(self.acc_members)) if n not in SYSTEM_GROUPS]
+        self.acc_gcurrent: dict[str, str] = groups_from(snapshot) or {g: "" for g in sorted(self.acc_members)}
+        self.acc_gwanted = dict(self.acc_gcurrent)
         active = [n for n, a in self.acc_current.items() if a.enabled]
         self.acc_selected = (active or list(self.acc_current) or [NEW])[0]
 
     def _admins(self) -> set[str]:
         return set(self.acc_members.get(PROTECTED_GROUP, set()))
 
+    @property
+    def acc_groups(self) -> list[str]:
+        """Groupes montrés (http, groupe interne de DSM, masqué), nouveaux compris."""
+        return [g for g in self.acc_gwanted if g not in SYSTEM_GROUPS]
+
     def account_plan(self) -> list[AccountChange]:
         return account_changes(self.acc_current, self.acc_desired, self.acc_members,
-                               self.acc_wanted, self.acc_passwords)
+                               self.acc_wanted, self.acc_passwords, self.acc_gcurrent,
+                               self.acc_gwanted)
 
     # ------------------------------------------------------------- écran
 
@@ -59,9 +66,13 @@ class AccountsView:
         side.pack_propagate(False)
         self._tip(self._primary(side, "+ Nouvel utilisateur", lambda: self._acc_select(NEW), height=36),
                   "Prépare un nouveau compte. Rien n'est créé sur le NAS avant que tu appliques "
-                  "les changements prévus.").pack(fill="x", padx=12, pady=(12, 6))
-        self._label(side, "Choisis une personne :", font=self.f_small, color=self.C["FG_MUTED"]).pack(
-            anchor="w", padx=16, pady=(0, 4))
+                  "les changements prévus.").pack(fill="x", padx=12, pady=(12, 4))
+        self._tip(self._secondary(side, "+ Nouveau groupe", lambda: self._acc_select(NEW_GROUP),
+                                  height=32),
+                  "Prépare un groupe (par exemple « Famille » ou « Compta ») et choisis ses membres. "
+                  "Rien n'est créé avant d'appliquer.").pack(fill="x", padx=12, pady=(0, 8))
+        self._label(side, "Choisis une personne ou un groupe :", font=self.f_small,
+                    color=self.C["FG_MUTED"]).pack(anchor="w", padx=16, pady=(0, 4))
         self.acc_list = ctk.CTkScrollableFrame(side, fg_color="transparent",
                                                scrollbar_button_color=self.C["BORDER"])
         self.acc_list.pack(fill="both", expand=True, padx=4, pady=(0, 8))
@@ -98,7 +109,21 @@ class AccountsView:
                 command=lambda n=name: self._acc_select(n))
             btn.pack(fill="x", padx=4, pady=1)
             self.acc_buttons[name] = btn
-        if self.acc_selected is not NEW and self.acc_selected not in self.acc_desired:
+        self._label(self.acc_list, "GROUPES", font=self.f_caps, color=self.C["FG_MUTED"]).pack(
+            anchor="w", padx=12, pady=(12, 2))
+        for group in sorted(self.acc_groups, key=str.lower):
+            note = "   · nouveau" if group not in self.acc_gcurrent else ""
+            btn = ctk.CTkButton(
+                self.acc_list, text=f"{group}{note}", anchor="w", height=34, corner_radius=8,
+                fg_color="transparent", hover_color=self.C["SURFACE_HI"], font=self.f_body,
+                text_color=self.C["FG"], command=lambda g=group: self._acc_select(("group", g)))
+            btn.pack(fill="x", padx=4, pady=1)
+            self.acc_buttons[("group", group)] = btn
+        selected = self.acc_selected
+        if isinstance(selected, tuple):
+            if selected[1] is not None and selected[1] not in self.acc_gwanted:
+                self.acc_selected = NEW_GROUP
+        elif selected is not NEW and selected not in self.acc_desired:
             self.acc_selected = NEW
         self._acc_select(self.acc_selected)
 
@@ -110,6 +135,10 @@ class AccountsView:
             widget.destroy()
         if name is NEW:
             self._acc_form_new()
+        elif name == NEW_GROUP:
+            self._acc_form_new_group()
+        elif isinstance(name, tuple):
+            self._acc_group_form(name[1])
         else:
             self._acc_form(name)
         self._refresh_accounts_count()
@@ -266,6 +295,94 @@ class AccountsView:
             row=row + 1, column=1, columnspan=3, sticky="w", pady=(6, 8))
         self.acc_boxes = {}
 
+    # ------------------------------------------------------------ groupes
+
+    def _acc_members_boxes(self, form, row: int, group: str | None, locked: bool) -> dict[str, tk.BooleanVar]:
+        self._tip(self._label(form, "MEMBRES", font=self.f_caps, color=self.C["FG_MUTED"]),
+                  "Coche les personnes qui font partie du groupe : elles reçoivent ses droits.").grid(
+            row=row, column=0, sticky="w", padx=8, pady=(14, 2))
+        members = self.acc_wanted.get(group, set()) if group else set()
+        boxes: dict[str, tk.BooleanVar] = {}
+        for i, name in enumerate(sorted(self.acc_desired, key=str.lower)):
+            var = tk.BooleanVar(master=self.root, value=name in members)
+            text = name if self.acc_desired[name].enabled else f"{name}   (désactivé)"
+            box = ctk.CTkCheckBox(form, text=text, variable=var, font=self.f_body,
+                                  text_color=self.C["FG"], fg_color=self.C["ACCENT"],
+                                  hover_color=self.C["ACCENT_HOVER"], border_color=self.C["FG_MUTED"],
+                                  command=(lambda: self._acc_on_group_edit()) if group else None)
+            box.grid(row=row + 1 + i, column=1, sticky="w", pady=2)
+            if locked:
+                box.configure(state="disabled")
+            boxes[name] = var
+        return boxes
+
+    def _acc_group_form(self, group: str) -> None:
+        new = group not in self.acc_gcurrent
+        locked = group in (PROTECTED_GROUP, AUTO_GROUP)
+        hint = ("Nouveau groupe, pas encore créé sur le NAS." if new else
+                "Modifie la description ou les membres, puis « Voir les changements prévus ».")
+        if group == PROTECTED_GROUP:
+            hint = "Les administrateurs ont tous les droits sur le NAS : ce groupe se règle dans DSM."
+        elif group == AUTO_GROUP:
+            hint = "Tout le monde fait partie du groupe « users » : DSM le gère seul."
+        form = self._acc_head(f"Groupe {group}", hint)
+        self.grp_desc = self._acc_field(form, 0, "Description", self.acc_gwanted.get(group, ""),
+                                        "Par exemple : Toute la famille")
+        if locked:
+            self.grp_desc.configure(state="disabled")
+        else:
+            self.grp_desc.bind("<KeyRelease>", lambda e: self._acc_on_group_edit(), add="+")
+        self.grp_boxes = self._acc_members_boxes(form, 1, group, locked)
+        if new:
+            self._secondary(form, "Retirer ce nouveau groupe", lambda: self._acc_drop_group(group),
+                            width=220, height=34).grid(row=2 + len(self.acc_desired), column=1,
+                                                       sticky="w", pady=(14, 4))
+
+    def _acc_on_group_edit(self) -> None:
+        selected = self.acc_selected
+        if not isinstance(selected, tuple) or selected[1] is None:
+            return
+        group = selected[1]
+        if group in (PROTECTED_GROUP, AUTO_GROUP):
+            return
+        self.acc_gwanted[group] = self.grp_desc.get().strip()
+        members = self.acc_wanted.setdefault(group, set())
+        for name, var in self.grp_boxes.items():
+            (members.add if var.get() else members.discard)(name)
+        self._refresh_accounts_count()
+
+    def _acc_drop_group(self, group: str) -> None:
+        self.acc_gwanted.pop(group, None)
+        self.acc_wanted.pop(group, None)
+        self.acc_selected = NEW_GROUP
+        self._fill_accounts()
+
+    def _acc_form_new_group(self) -> None:
+        form = self._acc_head("Nouveau groupe",
+                              "Un groupe donne les mêmes droits à toutes les personnes qu'il contient. "
+                              "Rien n'est créé sur le NAS tout de suite.")
+        self.newg_name = self._acc_field(form, 0, "Nom", placeholder="Par exemple : famille",
+                                         help_text="Lettres, chiffres, point, tiret ou tiret bas, "
+                                                   "sans espace ni accent.")
+        self.newg_desc = self._acc_field(form, 1, "Description", placeholder="Par exemple : Toute la famille")
+        self.newg_boxes = self._acc_members_boxes(form, 2, None, False)
+        row = 3 + len(self.acc_desired)
+        self.newg_error = self._label(form, "", font=self.f_small, color=self.C["DANGER"])
+        self.newg_error.grid(row=row, column=1, columnspan=3, sticky="w", pady=(10, 0))
+        self._primary(form, "Ajouter aux changements prévus", self._acc_add_new_group, width=280).grid(
+            row=row + 1, column=1, columnspan=3, sticky="w", pady=(6, 8))
+
+    def _acc_add_new_group(self) -> None:
+        name = self.newg_name.get().strip()
+        error = check_new_group(name, set(self.acc_gwanted))
+        if error:
+            self.newg_error.configure(text=error)
+            return
+        self.acc_gwanted[name] = self.newg_desc.get().strip()
+        self.acc_wanted[name] = {n for n, var in self.newg_boxes.items() if var.get()}
+        self.acc_selected = ("group", name)
+        self._fill_accounts()
+
     def _acc_toggle_show(self) -> None:
         shown = self.new_pwd.cget("show") == ""
         for entry in (self.new_pwd, self.new_pwd2):
@@ -300,6 +417,13 @@ class AccountsView:
         for change in changes:
             got = change.read_back
             if change.status not in ("appliqué", "différent") or got is None:
+                continue
+            if change.action in ("gcreate", "gfield"):
+                self.acc_gcurrent[change.key] = got
+                self.acc_gwanted[change.key] = got
+                if change.key not in self.entities["groups"]:
+                    self.entities["groups"].append(change.key)
+                self.acc_members.setdefault(change.key, set())
                 continue
             if change.action == "create":
                 self.acc_current[change.user] = replace(got)
@@ -336,8 +460,9 @@ class AccountsView:
         me = (self.endpoint or {}).get("account", "")
         admins = self._admins()
         allowed = [c for c in changes if not refusal(c, me, admins)]
-        lines = [("+" if c.action in ("create", "join") else "~", c.label(), "ajout"
-                  if c.action in ("create", "join") else "modification") for c in changes]
+        added = ("create", "gcreate", "join")
+        lines = [("+" if c.action in added else "~", c.label(),
+                  "ajout" if c.action in added else "modification") for c in changes]
         extra = []
         if self.var_write.get() and changes:
             extra.append((f"\nMode écriture : {nb(len(allowed), 'changement')} "

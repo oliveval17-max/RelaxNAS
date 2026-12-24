@@ -1561,10 +1561,13 @@ class RelaxNasApp(AccountsView):
         if error is not None:
             box.insert("end", f"{error}\n\n")
         box.insert("end", "\n".join((accounts.line if on_accounts else line)(c) for c in changes))
-        if on_accounts and any(c.action == "create" and c.status == "appliqué" for c in changes) \
-                and action == "application":
-            box.insert("end", "\n\nUn compte créé n'est jamais supprimé par RelaxNAS : « Revenir en "
-                              "arrière » le désactive. Pour le supprimer : DSM → Utilisateur.")
+        if on_accounts and action == "application":
+            if any(c.action == "create" and c.status == "appliqué" for c in changes):
+                box.insert("end", "\n\nUn compte créé n'est jamais supprimé par RelaxNAS : « Revenir "
+                                  "en arrière » le désactive. Pour le supprimer : DSM → Utilisateur.")
+            if any(c.action == "gcreate" and c.status == "appliqué" for c in changes):
+                box.insert("end", "\n\nUn groupe créé n'est jamais supprimé par RelaxNAS : « Revenir "
+                                  "en arrière » le vide. Pour le supprimer : DSM → Groupe.")
         if before is not None:
             box.insert("end", f"\n\nCopie de l'état avant : {before.resolve()}")
         if journal is not None:
