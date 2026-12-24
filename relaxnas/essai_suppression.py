@@ -19,6 +19,7 @@ from .essai_comptes import send as send_account
 from .essai_dossiers import first_volume, read_share
 from .essai_dossiers import send as send_share
 from .inventory import API_NAMES, SESSION_ERRORS
+from .textes import nb
 
 LIST_API = "SYNO.FileStation.List"
 TECHNICAL = ("#recycle", "@eaDir", "#snapshot")  # créés par DSM, pas des fichiers de l'utilisateur
@@ -103,8 +104,10 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
         files = folder_files(client, ESSAI_SHARE)
         s.sent = True
         s.ok = files == []
-        s.note = ("vide" if s.ok else "illisible : pas de suppression" if files is None
-                  else f"contient {', '.join(files[:5])} : pas de suppression")
+        s.protected = not s.ok
+        s.note = ("vide" if s.ok else "contenu illisible, donc dossier gardé" if files is None
+                  else f"contient {nb(len(files), 'fichier')} ({', '.join(files[:3])}"
+                       f"{'…' if len(files) > 3 else ''}), donc dossier gardé")
         done(s)
         if s.ok:
             s = step(f"Supprimer le dossier vide « {ESSAI_SHARE} »")
@@ -145,7 +148,8 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
         s = step(f"Supprimer le groupe vide « {ESSAI_GROUP} »")
         inside = members(client)
         if inside:
-            s.note = f"groupe non vide ({', '.join(inside)}) : pas de suppression"
+            s.protected = True
+            s.note = f"{nb(len(inside), 'membre')} ({', '.join(inside)}), donc groupe gardé"
         else:
             client.deletable = {"groups": frozenset({ESSAI_GROUP})}
             if delete(client, GROUP_API, ESSAI_GROUP, s):

@@ -294,8 +294,12 @@ def run_deletion_test(client: DsmClient, output: Path) -> int:
         return 2
     finally:
         password = ""
-    ok = bool(result.steps) and all(step.ok for step in result.steps) and not result.stopped
-    print("\nRÉSULTAT : l'essai est réussi." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
+    ok = bool(result.steps) and all(step.ok or step.protected for step in result.steps) \
+        and not result.stopped
+    kept = [step for step in result.steps if step.protected]
+    print("\nRÉSULTAT : l'essai est réussi." if ok and not kept else
+          "\nRÉSULTAT : l'essai est réussi ; la protection a joué (rien de ce qui contient des "
+          "données n'a été supprimé)." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
     output.mkdir(parents=True, exist_ok=True)
     path = output / f"relaxnas_essai_suppression_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
