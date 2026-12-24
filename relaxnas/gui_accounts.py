@@ -20,7 +20,8 @@ from .audit import SYSTEM_GROUPS
 from .textes import accord, nb
 
 NEW = None  # sélection « Nouvel utilisateur »
-NEW_GROUP = ("group", None)  # sélection « Nouveau groupe » ; un groupe choisi : ("group", nom)
+NEW_GROUP = ("group", None)
+ACC_KINDS = {"people": "Personnes", "groups": "Groupes"}  # sélection « Nouveau groupe » ; un groupe choisi : ("group", nom)
 
 
 class AccountsView:
@@ -64,15 +65,19 @@ class AccountsView:
         side.grid(row=0, column=0, sticky="nsw", padx=(0, 16))
         side.grid_propagate(False)
         side.pack_propagate(False)
-        self._tip(self._primary(side, "+ Nouvel utilisateur", lambda: self._acc_select(NEW), height=36),
-                  "Prépare un nouveau compte. Rien n'est créé sur le NAS avant que tu appliques "
-                  "les changements prévus.").pack(fill="x", padx=12, pady=(12, 4))
-        self._tip(self._secondary(side, "+ Nouveau groupe", lambda: self._acc_select(NEW_GROUP),
-                                  height=32),
-                  "Prépare un groupe (par exemple « Famille » ou « Compta ») et choisis ses membres. "
-                  "Rien n'est créé avant d'appliquer.").pack(fill="x", padx=12, pady=(0, 8))
-        self._label(side, "Choisis une personne ou un groupe :", font=self.f_small,
-                    color=self.C["FG_MUTED"]).pack(anchor="w", padx=16, pady=(0, 4))
+        # Comme « Par personne / Par dossier » : l'onglet actif en orange montre où l'on est.
+        self.acc_seg = ctk.CTkSegmentedButton(
+            side, values=list(ACC_KINDS.values()), command=self._acc_on_kind,
+            selected_color=self.C["ACCENT"], selected_hover_color=self.C["ACCENT_HOVER"],
+            unselected_color=self.C["FIELD_BG"], unselected_hover_color=self.C["SURFACE_HI"],
+            fg_color=self.C["FIELD_BG"], text_color=self.C["FG"], font=self.f_small,
+            corner_radius=8, height=32)
+        self.acc_seg.set(ACC_KINDS[self._acc_kind()])
+        self.acc_seg.pack(fill="x", padx=12, pady=(12, 6))
+        self.btn_acc_new = self._secondary(side, "", self._acc_new, height=34)
+        self.btn_acc_new.pack(fill="x", padx=12, pady=(0, 8))
+        self.lbl_acc_choose = self._label(side, "", font=self.f_small, color=self.C["FG_MUTED"])
+        self.lbl_acc_choose.pack(anchor="w", padx=16, pady=(0, 4))
         self.acc_list = ctk.CTkScrollableFrame(side, fg_color="transparent",
                                                scrollbar_button_color=self.C["BORDER"])
         self.acc_list.pack(fill="both", expand=True, padx=4, pady=(0, 8))
@@ -94,43 +99,80 @@ class AccountsView:
                   "c'est une simulation.").pack(side="right", padx=(8, 18))
         self._fill_accounts()
 
+    def _acc_kind(self) -> str:
+        return "groups" if isinstance(getattr(self, "acc_selected", None), tuple) else "people"
+
+    def _acc_kind_shown(self) -> str:
+        """Rubrique affichée dans la liste (Personnes ou Groupes)."""
+        return next((k for k, v in ACC_KINDS.items() if v == self.acc_seg.get()), "people")
+
+    def _acc_on_kind(self, value: str) -> None:
+        kind = next(k for k, v in ACC_KINDS.items() if v == value)
+        if kind == self._acc_kind() and kind == self._acc_kind_shown():
+            return
+        if kind == "groups":
+            groups = sorted(self.acc_groups, key=str.lower)
+            self.acc_selected = ("group", groups[0]) if groups else NEW_GROUP
+        else:
+            active = [n for n in sorted(self.acc_desired, key=str.lower) if self.acc_desired[n].enabled]
+            self.acc_selected = (active or sorted(self.acc_desired, key=str.lower) or [NEW])[0]
+        self._fill_accounts()
+
+    def _acc_new(self) -> None:
+        self._acc_select(NEW_GROUP if self._acc_kind() == "groups" else NEW)
+
     def _fill_accounts(self) -> None:
-        for widget in self.acc_list.winfo_children():
-            widget.destroy()
-        self.acc_buttons = {}
-        for name in sorted(self.acc_desired, key=str.lower):
-            account = self.acc_desired[name]
-            note = "   · nouveau" if name not in self.acc_current else (
-                "" if account.enabled else "   · désactivé")
-            btn = ctk.CTkButton(
-                self.acc_list, text=f"{name}{note}", anchor="w", height=34, corner_radius=8,
-                fg_color="transparent", hover_color=self.C["SURFACE_HI"], font=self.f_body,
-                text_color=self.C["FG"] if account.enabled else self.C["FG_MUTED"],
-                command=lambda n=name: self._acc_select(n))
-            btn.pack(fill="x", padx=4, pady=1)
-            self.acc_buttons[name] = btn
-        self._label(self.acc_list, "GROUPES", font=self.f_caps, color=self.C["FG_MUTED"]).pack(
-            anchor="w", padx=12, pady=(12, 2))
-        for group in sorted(self.acc_groups, key=str.lower):
-            note = "   · nouveau" if group not in self.acc_gcurrent else ""
-            btn = ctk.CTkButton(
-                self.acc_list, text=f"{group}{note}", anchor="w", height=34, corner_radius=8,
-                fg_color="transparent", hover_color=self.C["SURFACE_HI"], font=self.f_body,
-                text_color=self.C["FG"], command=lambda g=group: self._acc_select(("group", g)))
-            btn.pack(fill="x", padx=4, pady=1)
-            self.acc_buttons[("group", group)] = btn
         selected = self.acc_selected
         if isinstance(selected, tuple):
             if selected[1] is not None and selected[1] not in self.acc_gwanted:
                 self.acc_selected = NEW_GROUP
         elif selected is not NEW and selected not in self.acc_desired:
             self.acc_selected = NEW
+        kind = self._acc_kind()
+        self.acc_seg.set(ACC_KINDS[kind])
+        self._tip(self.btn_acc_new, ("Prépare un groupe (par exemple « famille » ou « compta ») et choisis "
+                                     "ses membres." if kind == "groups" else "Prépare un nouveau compte.")
+                  + " Rien n'est créé sur le NAS avant que tu appliques les changements prévus.")
+        self.btn_acc_new.configure(text="+ Nouveau groupe" if kind == "groups" else "+ Nouvel utilisateur")
+        self.lbl_acc_choose.configure(text="Choisis un groupe :" if kind == "groups"
+                                      else "Choisis une personne :")
+        for widget in self.acc_list.winfo_children():
+            widget.destroy()
+        self.acc_buttons = {}
+        if kind == "people":
+            for name in sorted(self.acc_desired, key=str.lower):
+                account = self.acc_desired[name]
+                note = "   · nouveau" if name not in self.acc_current else (
+                    "" if account.enabled else "   · désactivé")
+                self.acc_buttons[name] = self._acc_list_button(
+                    f"{name}{note}", account.enabled, lambda n=name: self._acc_select(n))
+        else:
+            for group in sorted(self.acc_groups, key=str.lower):
+                note = "   · nouveau" if group not in self.acc_gcurrent else ""
+                self.acc_buttons[("group", group)] = self._acc_list_button(
+                    f"{group}{note}", True, lambda g=group: self._acc_select(("group", g)))
         self._acc_select(self.acc_selected)
+
+    def _acc_list_button(self, text: str, active: bool, command) -> ctk.CTkButton:
+        btn = ctk.CTkButton(
+            self.acc_list, text=text, anchor="w", height=34, corner_radius=8,
+            fg_color="transparent", hover_color=self.C["SURFACE_HI"], font=self.f_body,
+            text_color=self.C["FG"] if active else self.C["FG_MUTED"], command=command)
+        btn.pack(fill="x", padx=4, pady=1)
+        return btn
 
     def _acc_select(self, name: str | None) -> None:
         self.acc_selected = name
+        if isinstance(name, tuple) != (self._acc_kind_shown() == "groups"):
+            self._fill_accounts()  # change de rubrique (ex. après « Ajouter » d'un groupe)
+            return
         for other, btn in self.acc_buttons.items():
             btn.configure(fg_color=self.C["SURFACE_HI"] if other == name else "transparent")
+        creating = name is NEW or name == NEW_GROUP
+        self.btn_acc_new.configure(  # orange quand on est dans le formulaire de création
+            fg_color=self.C["ACCENT"] if creating else "transparent",
+            hover_color=self.C["ACCENT_HOVER"] if creating else self.C["SURFACE_HI"],
+            border_width=0 if creating else 1)
         for widget in self.acc_main.winfo_children():
             widget.destroy()
         if name is NEW:

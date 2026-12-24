@@ -568,3 +568,22 @@ def test_gui_new_group_with_members(root):
     assert "Bob : entre dans le groupe famille" in [c.label() for c in app.account_plan()]
     app._acc_select(("group", "administrators"))
     assert app.grp_desc.cget("state") == "disabled"
+
+
+def test_gui_accounts_people_groups_switch(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, groups={"groups": [
+        {"name": "administrators"}, {"name": "users"}, {"name": "compta"}]}))
+    app._on_view("Comptes")
+    assert app.acc_seg.get() == "Personnes" and app.btn_acc_new.cget("text") == "+ Nouvel utilisateur"
+    assert "Alice" in app.acc_buttons and ("group", "compta") not in app.acc_buttons
+    assert app.btn_acc_new.cget("fg_color") == "transparent"
+    app._acc_on_kind("Groupes")
+    assert app.acc_selected == ("group", "administrators") and app.btn_acc_new.cget("text") == "+ Nouveau groupe"
+    assert ("group", "compta") in app.acc_buttons and "Alice" not in app.acc_buttons
+    app._acc_new()  # formulaire de création : le bouton passe en orange
+    assert app.acc_selected == ("group", None) and app.btn_acc_new.cget("fg_color") == app.C["ACCENT"]
+    app._acc_on_kind("Personnes")
+    assert app.acc_selected == "Alice" and app.acc_seg.get() == "Personnes"

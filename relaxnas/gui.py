@@ -222,7 +222,7 @@ def add_context_menu(widget: Any, editable: bool = True) -> None:
 class RelaxNasApp(AccountsView):
     C = {"BG": BG, "SURFACE": SURFACE, "SURFACE_HI": SURFACE_HI, "BORDER": BORDER, "ACCENT": ACCENT,
          "ACCENT_HOVER": ACCENT_HOVER, "FG": FG, "FG_DIM": FG_DIM, "FG_MUTED": FG_MUTED,
-         "OK_GREEN": OK_GREEN, "DANGER": DANGER, "WARN": WARN}
+         "OK_GREEN": OK_GREEN, "DANGER": DANGER, "WARN": WARN, "FIELD_BG": FIELD_BG}
     _tip = staticmethod(lambda widget, text: tip(widget, text))
 
     def __init__(
