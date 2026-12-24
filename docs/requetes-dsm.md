@@ -112,3 +112,19 @@ demandée avec `additional: ["description"]`, alors que DSM affiche bien « Syst
 admin group », « Essai groupes »… La création (`create` avec `description`) l'enregistre bien.
 RelaxNAS considère donc la description comme illisible quand les groupes de DSM
 (administrators, users) arrivent sans description : sur ce DSM, elle se modifie dans DSM.
+
+## Suppressions sans risque : `--essai-suppression` (option B)
+
+**Vérifié le 24/12/2026** sur le DS411 (DSM 6.2.4-25556 Update 9) : 7 étapes sur 7, toutes
+par le lot (compound), relues sur le NAS.
+
+| Étape | Requête | Paramètres |
+|---|---|---|
+| Dossier vide ? | `SYNO.FileStation.List` `list` v1 | `folder_path: "/RelaxEssai"` (`#recycle`, `@eaDir`, `#snapshot` ignorés) |
+| Supprimer le dossier | `SYNO.Core.Share` `delete` v1 | `name: ["RelaxEssai"]` |
+| Supprimer le compte | `SYNO.Core.User` `delete` v1 | `name: ["relaxessai"]` |
+| Supprimer le groupe | `SYNO.Core.Group` `delete` v1 | `name: ["relaxgroupe"]` |
+
+Création du dossier : `SYNO.Core.Share` `create` v1, `name` et `shareinfo` (name, name_org
+vide, vol_path, desc, enable_recycle_bin, recycle_bin_admin_only), par le lot ; modification
+avec `set` (name_org = name). Vérifié avec `--essai-dossiers` le même jour.

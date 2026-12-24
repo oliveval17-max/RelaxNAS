@@ -194,7 +194,8 @@ RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se
 - [ ] **Compte jamais utilisé** : jamais connecté et sans aucun fichier (dossier personnel vide ou absent), confirmation en tapant le nom ; jamais un administrateur ni le compte utilisé par RelaxNAS
 - [ ] **Groupe vide** : sans membre et sans droit sur aucun dossier ; jamais administrators, users ni http
 - [ ] Ces suppressions n'ont pas de retour arrière : l'écran le dit avant la confirmation
-- [ ] Essai `--essai-suppression` (dossier vide, compte, groupe vide) sur le DS411 (DSM 6), puis le DS415+ (DSM 7)
+- [x] Essai `--essai-suppression` sur le DS411 (DSM 6.2.4, 24/12/2026) : 7 étapes sur 7 (dossier vérifié vide puis supprimé, compte, groupe vide)
+- [ ] Même essai sur le DS415+ (DSM 7), et refus d'un dossier qui contient un fichier vérifié sur un vrai NAS
 
 ### Revue de Mistral (23/12/2026) : durcissement
 
