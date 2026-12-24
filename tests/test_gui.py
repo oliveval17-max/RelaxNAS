@@ -514,3 +514,14 @@ def test_right_click_menu_in_fields(root, monkeypatch):
     app._acc_generate()  # affiché en clair : copie possible
     app.new_pwd._entry.event_generate("<Button-3>", x=5, y=5)
     assert shown[2][:2] == ["Couper", "Copier"]
+
+
+def test_help_starts_with_what_stays_in_dsm(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    assert "Avant RelaxNAS" in app.HELP_BEFORE[0] and "efface" in app.HELP_BEFORE[1]
+    assert [t for t, _ in app.HELP_STEPS][:4] == ["Se connecter", "Comptes", "Droits des dossiers",
+                                                  "Préparer, puis appliquer"]
+    assert any("Centre des journaux" in tip for tip in app.HELP_TIPS)
+    app.show_help().destroy()
