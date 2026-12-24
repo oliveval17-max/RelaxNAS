@@ -625,7 +625,8 @@ class RelaxNasApp(AccountsView, FoldersView):
             side="right", padx=(6, 18))
         tip(self._secondary(top, "?", self.show_help, width=34, height=34),
             "Aide : comment ça marche ?").pack(side="right")
-        self._stats(top).pack(side="right", padx=6)
+        self.stats_bar = self._stats(top)
+        self.stats_bar.pack(side="right", padx=6)
 
         tabs = ctk.CTkFrame(self.container, fg_color=BG)
         tabs.pack(fill="x", padx=16, pady=(14, 0))
@@ -975,8 +976,21 @@ class RelaxNasApp(AccountsView, FoldersView):
             insecure=last.get("insecure", False),
         )
 
+    def _refresh_stats(self) -> None:
+        """Compteurs du haut (utilisateurs, groupes, dossiers) après une création."""
+        bar = getattr(self, "stats_bar", None)
+        if bar is None or not bar.winfo_exists():
+            return
+        for widget in bar.winfo_children():
+            widget.destroy()
+        self._fill_stats(bar)
+
     def _stats(self, parent: tk.Misc) -> ctk.CTkFrame:
         frame = ctk.CTkFrame(parent, fg_color="transparent")
+        self._fill_stats(frame)
+        return frame
+
+    def _fill_stats(self, frame: ctk.CTkFrame) -> None:
         for value, label in (
             (len(self.entities["users"]), accord(len(self.entities["users"]), "utilisateur", "utilisateurs")),
             (len(self.entities["groups"]), accord(len(self.entities["groups"]), "groupe", "groupes")),
@@ -986,7 +1000,6 @@ class RelaxNasApp(AccountsView, FoldersView):
             chip.pack(side="left", padx=4)
             self._label(chip, f"{value}", font=self.f_bold, color=ACCENT).pack(side="left", padx=(12, 4), pady=4)
             self._label(chip, label, font=self.f_small, color=FG_DIM).pack(side="left", padx=(0, 12))
-        return frame
 
     def _on_kind(self, value: str) -> None:
         """Compatibilité : choisit le premier utilisateur ou le premier groupe."""
@@ -1553,6 +1566,8 @@ class RelaxNasApp(AccountsView, FoldersView):
             self._accounts_applied(changes)
         if domain == "folders":
             self._folders_applied(changes)
+        if domain != "rights":
+            self._refresh_stats()  # un compte, un groupe ou un dossier a pu être créé
         for change in (changes if domain == "rights" else []):  # l'écran reflète ce que le NAS a relu
             if change.read_back is not None:
                 for matrix in (self.current, self.desired):
