@@ -641,3 +641,22 @@ def test_gui_folders_tab(root):
     assert app.fold_selected == "Photos de famille"
     assert [c.label() for c in app.folder_plan()] == [
         "Nouveau dossier « Photos de famille » sur /volume1", "RelaxTest : description « Essai » → « Essai 2 »"]
+
+
+def test_gui_created_folder_shows_badge_and_counts(root):
+    from relaxnas.folders import Folder, FolderChange
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    before = len(app.shares)
+    change = FolderChange("create", "Docs", None, Folder("", "/volume1"), status="appliqué",
+                          read_back=Folder("", "/volume1", True, True, False),
+                          rights={"users": {}, "groups": {"administrators": "rw"}})
+    app._folders_applied([change])
+    app._refresh_stats()
+    share = next(s for s in app.shares if s["name"] == "Docs")
+    assert share["enable_recycle_bin"] is True and len(app.shares) == before + 1
+    assert app.current["groups"]["Docs"] == {"administrators": "rw"}
+    texts = [w.cget("text") for chip in app.stats_bar.winfo_children() for w in chip.winfo_children()]
+    assert str(before + 1) in texts

@@ -234,10 +234,14 @@ class FoldersView:
                 continue
             self.fold_current[change.name] = copy(got)
             self.fold_desired[change.name] = copy(got)
+            share = next((s for s in self.shares if s.get("name") == change.name), None)
+            if share is None:
+                share = {"name": change.name}
+                self.shares.append(share)
+            share.update({"desc": got.description, "vol_path": got.volume,  # étiquettes des droits
+                          "enable_recycle_bin": got.recycle_bin,
+                          "recycle_bin_admin_only": got.recycle_admin_only, "hidden": got.hidden})
             if change.action == "create":
-                if not any(s.get("name") == change.name for s in self.shares):
-                    self.shares.append({"name": change.name, "desc": got.description,
-                                        "vol_path": got.volume})
                 for kind in ("users", "groups"):
                     rights = (change.rights or {}).get(kind, {})
                     self.current[kind][change.name] = dict(rights)
