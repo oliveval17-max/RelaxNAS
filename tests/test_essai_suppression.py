@@ -91,14 +91,16 @@ def test_folder_with_a_file_is_never_deleted():
     nas = FakeNas(files=["photo.jpg"])
     result = run_deletion_test(nas, "pw", say=lambda _: None, pause=0)
     assert "RelaxEssai" in nas.shares
-    assert "photo.jpg" in result.steps[1].note and not result.steps[1].ok
+    assert "photo.jpg" in result.steps[1].note and not result.steps[1].ok and result.steps[1].protected
+    assert result.steps[1].line().startswith("[PROTÉGÉ]") and "dossier gardé" in result.steps[1].line()
     assert not any(a == "SYNO.Core.Share" and m == "delete" for _, a, m, _ in nas.sent)
 
 
 def test_group_with_members_is_never_deleted():
     nas = FakeNas(members=["Alice"])
     result = run_deletion_test(nas, "pw", say=lambda _: None, pause=0)
-    assert "relaxgroupe" in nas.groups and "non vide" in result.steps[-1].note
+    assert "relaxgroupe" in nas.groups and "groupe gardé" in result.steps[-1].note
+    assert result.steps[-1].protected
 
 
 def test_falls_back_to_direct_request():

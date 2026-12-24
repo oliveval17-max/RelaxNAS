@@ -32,10 +32,13 @@ class Step:
     transport: str = ""
     variant: str = ""
     ok: bool = False
+    protected: bool = False  # refus voulu par un garde-fou (ex. dossier non vide)
     note: str = ""
     errors: list[str] = field(default_factory=list)
 
     def line(self) -> str:
+        if self.protected:
+            return f"[PROTÉGÉ]  {self.label} : {self.note}"
         if self.ok:
             return f"[RÉUSSI]   {self.label}" + (f" ({self.note})" if self.note else "")
         if not self.sent and not self.errors:
