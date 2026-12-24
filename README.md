@@ -128,6 +128,17 @@ change sa description, désactive puis réactive sa corbeille, en relisant le NA
 étape. **Aucun autre dossier ne peut être touché ; jamais de renommage, de chiffrement ni de
 suppression** : le code refuse toute autre écriture. À la fin, supprimer le dossier dans DSM.
 
+### Essai des suppressions sans risque (pour les tests)
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --essai-suppression
+```
+
+Crée s'il le faut, puis supprime, le dossier `RelaxEssai` (**seulement s'il est vide**, vérifié
+juste avant), le compte `relaxessai` (créé désactivé) et le groupe `relaxgroupe` (**seulement
+s'il n'a aucun membre**), en relisant le NAS. Le code refuse toute autre suppression, et
+toujours celle de administrators, users, http, admin, guest et homes.
+
 ### Onglet « Comptes » (v0.4)
 
 Dans l'interface, l'onglet **Comptes** montre la fiche de chaque utilisateur : description,
