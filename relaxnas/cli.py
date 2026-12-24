@@ -92,6 +92,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
               "description et sa corbeille, relit le NAS ; rien d'autre, aucune suppression"),
     )
     parser.add_argument(
+        "--essai-suppression",
+        action="store_true",
+        help=("Essai des suppressions sans risque : crée puis supprime le dossier vide « RelaxEssai », "
+              "le compte « relaxessai » et le groupe « relaxgroupe » ; rien d'autre"),
+    )
+    parser.add_argument(
         "--depuis",
         type=Path,
         default=None,
@@ -117,6 +123,7 @@ def run(args: argparse.Namespace) -> int:
                                          ("--essai-ecriture", getattr(args, "essai_ecriture", False)),
                                          ("--essai-comptes", getattr(args, "essai_comptes", False)),
                                          ("--essai-dossiers", getattr(args, "essai_dossiers", False)),
+                                         ("--essai-suppression", getattr(args, "essai_suppression", False)),
                                          ("--diagnostic", getattr(args, "diagnostic", False))) if on]
         if ignored:
             print(f"Attention : avec --gui, {', '.join(ignored)} "
@@ -191,6 +198,12 @@ def run(args: argparse.Namespace) -> int:
         finally:
             client.logout()
 
+    if getattr(args, "essai_suppression", False):
+        try:
+            return run_deletion_test(client, args.output)
+        finally:
+            client.logout()
+
     if getattr(args, "essai_dossiers", False):
         try:
             return run_folders_test(client, args.output)
@@ -252,6 +265,42 @@ def run_write_test(client: DsmClient, output: Path) -> int:
     path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Compte rendu enregistré : {path.resolve()}")
     return 0 if ok and result.restored else 1
+
+
+def run_deletion_test(client: DsmClient, output: Path) -> int:
+    from datetime import datetime
+    from getpass import getpass
+
+    from .dsm_client import ESSAI_GROUP, ESSAI_SHARE, ESSAI_USER
+    from .essai_suppression import run_deletion_test as run
+
+    print(f"\nEssai des suppressions : RelaxNAS va créer s'il le faut, puis SUPPRIMER, le dossier "
+          f"« {ESSAI_SHARE} » (seulement s'il est vide), le compte « {ESSAI_USER} » (désactivé) et le "
+          f"groupe « {ESSAI_GROUP} » (seulement s'il n'a aucun membre), en relisant le NAS. "
+          "Aucun autre dossier, compte ni groupe ne peut être supprimé.")
+    if input("Pour lancer l'essai, tape OUI : ").strip().upper() != "OUI":
+        print("Essai annulé : rien n'a été modifié.")
+        return 0
+    print("Mot de passe pour le compte d'essai, s'il faut le créer (rien ne s'affiche ; il doit "
+          "respecter les règles du NAS ; il n'est enregistré nulle part).")
+    password = getpass("Mot de passe du compte d'essai : ")
+    if not password or getpass("Retape-le : ") != password:
+        print("Les deux mots de passe sont différents (ou vides) : essai annulé, rien n'a été modifié.")
+        return 1
+    try:
+        result = run(client, password)
+    except DsmError as exc:
+        print(f"[ERREUR] {exc}", file=sys.stderr)
+        return 2
+    finally:
+        password = ""
+    ok = bool(result.steps) and all(step.ok for step in result.steps) and not result.stopped
+    print("\nRÉSULTAT : l'essai est réussi." if ok else "\nRÉSULTAT : l'essai n'est pas complet.")
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"relaxnas_essai_suppression_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Compte rendu enregistré : {path.resolve()}")
+    return 0 if ok else 1
 
 
 def run_folders_test(client: DsmClient, output: Path) -> int:

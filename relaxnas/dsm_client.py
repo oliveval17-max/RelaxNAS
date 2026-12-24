@@ -72,6 +72,12 @@ SHARE_API = "SYNO.Core.Share"
 SHARE_FIELDS = frozenset({"name", "name_org", "vol_path", "desc", "enable_recycle_bin",
                           "recycle_bin_admin_only", "hidden"})
 
+# Suppression sans risque (option B) : seulement ce qui est explicitement autorisé par le
+# client (`deletable`, vide par défaut), un seul élément à la fois. Le code appelant vérifie
+# juste avant qu'aucune donnée ne sera perdue (dossier vide, compte jamais utilisé…).
+DELETE_APIS = {"SYNO.Core.Share": "shares", "SYNO.Core.User": "users", "SYNO.Core.Group": "groups"}
+NEVER_DELETE = frozenset({"administrators", "users", "http", "admin", "guest", "homes"})
+
 # Réponse en clair à une demande HTTPS (ex. port 5000) : ce n'est pas un certificat refusé.
 NOT_TLS_MARKS = ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
 
@@ -100,12 +106,14 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
                     shares: frozenset[str] | set[str] = WRITABLE_SHARES,
                     users: frozenset[str] | set[str] = frozenset(),
                     groups: frozenset[str] | set[str] = frozenset(),
-                    folders: frozenset[str] | set[str] = frozenset()) -> None:
+                    folders: frozenset[str] | set[str] = frozenset(),
+                    deletable: dict[str, frozenset[str]] | None = None) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
         return
     if allow_write and (is_allowed_write(api, method, params or {}, shares)
                         or is_allowed_account_write(api, method, params or {}, users, groups)
-                        or is_allowed_share_write(api, method, params or {}, folders)):
+                        or is_allowed_share_write(api, method, params or {}, folders)
+                        or is_allowed_delete(api, method, params or {}, deletable or {})):
         return
     if (api, method) in READ_ONLY_EXTRA:
         return
@@ -179,6 +187,22 @@ def is_allowed_share_write(api: str, method: str, params: dict[str, Any],
     return all(isinstance(info.get(k, False), bool) for k in flags) and isinstance(info.get("desc", ""), str)
 
 
+def is_allowed_delete(api: str, method: str, params: dict[str, Any],
+                      deletable: dict[str, frozenset[str]]) -> bool:
+    """Vrai seulement pour supprimer UN élément autorisé (jamais un élément de DSM)."""
+    kind = DELETE_APIS.get(api)
+    if method != "delete" or kind is None or set(params) != {"name"}:
+        return False
+    names = _names(params.get("name"))
+    if names is None:
+        names = [params["name"]] if isinstance(params.get("name"), str) else None
+    if names is None or len(names) != 1:
+        return False
+    name = names[0]
+    return (isinstance(name, str) and name.lower() not in NEVER_DELETE
+            and _one_of(name, deletable.get(kind, frozenset())))
+
+
 def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
                              users: frozenset[str] | set[str],
                              groups: frozenset[str] | set[str]) -> bool:
@@ -226,6 +250,7 @@ class DsmClient:
         self.writable_users: frozenset[str] = frozenset()
         self.writable_groups: frozenset[str] = frozenset()
         self.writable_folders: frozenset[str] = frozenset()  # dossiers à créer ou modifier
+        self.deletable: dict[str, frozenset[str]] = {}  # suppression sans risque (option B)
         self.sid: str | None = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
@@ -318,7 +343,8 @@ class DsmClient:
             raise ValueError(f"Transport inconnu : {http_method}")
         check_read_only(api, method, params, allow_write=self.write_enabled,
                         shares=self.writable_shares, users=self.writable_users,
-                        groups=self.writable_groups, folders=self.writable_folders)
+                        groups=self.writable_groups, folders=self.writable_folders,
+                        deletable=self.deletable)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)
