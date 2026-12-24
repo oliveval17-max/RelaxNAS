@@ -171,10 +171,12 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] Quotas par utilisateur et par groupe
 - [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
 - [ ] Limite de vitesse par utilisateur et par groupe
-- [x] Onglets dans l'ordre d'un débutant : Comptes → Droits des dossiers → Bilan de sécurité (puis « Dossiers » entre Comptes et Droits)
+- [x] Onglets dans l'ordre d'un débutant : Comptes → Dossiers → Droits des dossiers → Bilan de sécurité
 - [ ] Volume : RelaxNAS vérifie qu'il en existe un ; sinon, guide pas à pas pour le créer dans DSM (chemin exact, SHR et Btrfs conseillés). RelaxNAS ne crée jamais de groupe de stockage ni de volume (cela efface les disques). L'installation de DSM et le premier compte administrateur restent à l'assistant de Synology
-- [ ] Essai `--essai-dossiers` (créer « RelaxEssai », description, corbeille) sur le DS411 (DSM 6), puis le DS415+ (DSM 7)
-- [ ] Création et modification de dossiers partagés : nom, description, volume, corbeille, masqué, chiffrement
+- [x] Essai `--essai-dossiers` sur le DS411 (DSM 6.2.4, 24/12/2026) : 4 étapes sur 4 ; un dossier créé n'est accessible qu'aux administrateurs
+- [ ] Même essai sur le DS415+ (DSM 7)
+- [x] Onglet « Dossiers » : « + Nouveau dossier » (nom, description, volume, corbeille, masqué), réglages des dossiers existants ; jamais de suppression, de renommage ni de chiffrement
+- [ ] Onglet « Dossiers » essayé sur le DS411 et le DS415+ : nom, description, volume, corbeille, masqué, chiffrement
 - [ ] Quotas par dossier partagé
 - [ ] Mot de passe jamais enregistré ; respect des règles de mot de passe du NAS
 - [ ] Essai réel de la 2FA sur le DS411 (DSM 6, vide), à faire avant la connexion 2FA dans l'interface graphique :
