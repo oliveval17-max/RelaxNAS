@@ -65,6 +65,13 @@ NO_MAIL_FIELDS = ("notify_by_email", "send_password")
 GROUP_FIELDS = frozenset({"name", "description"})
 EXPIRED_VALUES = ("normal", "now")  # « now » = compte désactivé, comme dans DSM
 
+# v0.4 : essai des dossiers partagés. Seul ce dossier peut être créé ou modifié, jamais
+# renommé, chiffré ni supprimé.
+ESSAI_SHARE = "RelaxEssai"
+SHARE_API = "SYNO.Core.Share"
+SHARE_FIELDS = frozenset({"name", "name_org", "vol_path", "desc", "enable_recycle_bin",
+                          "recycle_bin_admin_only", "hidden"})
+
 # Réponse en clair à une demande HTTPS (ex. port 5000) : ce n'est pas un certificat refusé.
 NOT_TLS_MARKS = ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
 
@@ -92,11 +99,13 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
                     allow_write: bool = False,
                     shares: frozenset[str] | set[str] = WRITABLE_SHARES,
                     users: frozenset[str] | set[str] = frozenset(),
-                    groups: frozenset[str] | set[str] = frozenset()) -> None:
+                    groups: frozenset[str] | set[str] = frozenset(),
+                    folders: frozenset[str] | set[str] = frozenset()) -> None:
     if api == AUTH_API and method in AUTH_METHODS:
         return
     if allow_write and (is_allowed_write(api, method, params or {}, shares)
-                        or is_allowed_account_write(api, method, params or {}, users, groups)):
+                        or is_allowed_account_write(api, method, params or {}, users, groups)
+                        or is_allowed_share_write(api, method, params or {}, folders)):
         return
     if (api, method) in READ_ONLY_EXTRA:
         return
@@ -140,6 +149,34 @@ def _names(value: Any, allow_empty: bool = False) -> list[str] | None:
     if isinstance(value, list) and (value or allow_empty) and all(isinstance(v, str) for v in value):
         return value
     return None
+
+
+def _json_value(value: Any) -> Any:
+    """Valeur envoyée telle quelle (lot) ou en texte JSON (requête directe)."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def is_allowed_share_write(api: str, method: str, params: dict[str, Any],
+                           shares: frozenset[str] | set[str]) -> bool:
+    """Vrai seulement pour créer ou modifier un dossier autorisé : sans le renommer,
+    sans chiffrement, seulement avec les champs prévus (jamais de suppression)."""
+    if api != SHARE_API or method not in ("create", "set") or set(params) != {"name", "shareinfo"}:
+        return False
+    name, info = _json_value(params.get("name")), _json_value(params.get("shareinfo"))
+    if not _one_of(name, shares) or not isinstance(info, dict) or not set(info) <= SHARE_FIELDS:
+        return False
+    if info.get("name") != name or info.get("name_org", "") not in ("", name):
+        return False  # jamais de renommage
+    vol = info.get("vol_path")
+    if not (isinstance(vol, str) and vol.startswith("/volume") and "/" not in vol[1:]):
+        return False
+    flags = ("enable_recycle_bin", "recycle_bin_admin_only", "hidden")
+    return all(isinstance(info.get(k, False), bool) for k in flags) and isinstance(info.get("desc", ""), str)
 
 
 def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
@@ -188,6 +225,7 @@ class DsmClient:
         self.writable_shares: frozenset[str] = WRITABLE_SHARES
         self.writable_users: frozenset[str] = frozenset()
         self.writable_groups: frozenset[str] = frozenset()
+        self.writable_folders: frozenset[str] = frozenset()  # dossiers à créer ou modifier
         self.sid: str | None = None
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
@@ -280,7 +318,7 @@ class DsmClient:
             raise ValueError(f"Transport inconnu : {http_method}")
         check_read_only(api, method, params, allow_write=self.write_enabled,
                         shares=self.writable_shares, users=self.writable_users,
-                        groups=self.writable_groups)
+                        groups=self.writable_groups, folders=self.writable_folders)
 
         try:
             response = self._send(api, method, version, dict(params or {}), http_method, path)

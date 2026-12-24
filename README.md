@@ -117,6 +117,17 @@ après chaque changement, puis remet le droit de départ. **Rien d'autre ne peut
 modifié** : le code refuse toute autre écriture. Le dossier et le compte doivent être créés
 dans DSM avant l'essai. Il faut taper `OUI` pour lancer l'essai.
 
+### Essai des dossiers partagés (v0.4, pour les tests)
+
+```bash
+python -m relaxnas 192.168.1.6 --insecure --essai-dossiers
+```
+
+Crée le dossier partagé `RelaxEssai` (vide, sur le volume du premier dossier existant),
+change sa description, désactive puis réactive sa corbeille, en relisant le NAS après chaque
+étape. **Aucun autre dossier ne peut être touché ; jamais de renommage, de chiffrement ni de
+suppression** : le code refuse toute autre écriture. À la fin, supprimer le dossier dans DSM.
+
 ### Onglet « Comptes » (v0.4)
 
 Dans l'interface, l'onglet **Comptes** montre la fiche de chaque utilisateur : description,
