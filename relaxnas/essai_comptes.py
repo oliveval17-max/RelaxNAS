@@ -169,9 +169,7 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
         variants: list[Variant] = [
             ("complet", USER_API, "create", {**base, **FLAGS, "expired": "now"}),
             ("simple", USER_API, "create", {**base, "expired": "now"}),
-            # Dernier recours : créé sans « expired », désactivé juste après (ci-dessous).
-            ("sans-expired", USER_API, "create", {**base, **FLAGS}),
-        ]
+        ]  # toujours créé désactivé : jamais de compte actif, même un instant
         send(client, variants, s)
         user = read_user(client)
         if s.sent and user is not None and not disabled(user):

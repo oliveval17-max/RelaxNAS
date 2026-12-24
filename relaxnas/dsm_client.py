@@ -16,6 +16,8 @@ from typing import Any
 
 import requests
 
+from . import __version__
+
 from .errors import AUTH_API, friendly_error
 
 DEFAULT_TIMEOUT = 20
@@ -104,12 +106,18 @@ def check_read_only(api: str, method: str, params: dict[str, Any] | None = None,
         )
 
 
+def _one_of(value: Any, allowed: frozenset[str] | set[str]) -> bool:
+    """Vrai si `value` est un texte de la liste (une liste ou un nombre ne passe jamais)."""
+    return isinstance(value, str) and value in allowed
+
+
 def is_allowed_write(api: str, method: str, params: dict[str, Any],
                      shares: frozenset[str] | set[str] = WRITABLE_SHARES) -> bool:
     """Vrai seulement pour UN droit simple, d'un compte ou d'un groupe, sur un dossier autorisé."""
     if (api, method) != (PERMISSION_API, "set"):
         return False
-    if params.get("name") not in shares or params.get("user_group_type") not in WRITE_TARGETS:
+    if not _one_of(params.get("name"), shares) or not _one_of(params.get("user_group_type"),
+                                                              frozenset(WRITE_TARGETS)):
         return False
     entries = params.get("permissions")
     if isinstance(entries, str):
@@ -139,14 +147,14 @@ def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
                              groups: frozenset[str] | set[str]) -> bool:
     """Vrai seulement pour créer ou modifier un compte ou un groupe autorisé (jamais supprimer)."""
     if (api, method) in ((USER_API, "create"), (USER_API, "set")):
-        return (params.get("name") in users and set(params) <= USER_FIELDS
+        return (_one_of(params.get("name"), users) and set(params) <= USER_FIELDS
                 and params.get("expired", "normal") in EXPIRED_VALUES
                 and all(params.get(k, False) in (False, "false") for k in NO_MAIL_FIELDS))
     if (api, method) in ((GROUP_API, "create"), (GROUP_API, "set")):
-        return params.get("name") in groups and set(params) <= GROUP_FIELDS
+        return _one_of(params.get("name"), groups) and set(params) <= GROUP_FIELDS
     if (api, method) in ((MEMBER_API, "add"), (MEMBER_API, "remove")):
         names = _names(params.get("name"))
-        return (params.get("group") in groups and params.get("group") != "administrators"
+        return (_one_of(params.get("group"), groups) and params.get("group") != "administrators"
                 and set(params) == {"group", "name"}
                 and names is not None and all(n in users for n in names))
     if (api, method) == (USER_GROUP_API, "join"):
@@ -154,7 +162,7 @@ def is_allowed_account_write(api: str, method: str, params: dict[str, Any],
         if set(params) != {"name", "join_group", "leave_group"} or None in lists:
             return False
         listed = lists[0] + lists[1]
-        return (params.get("name") in users and bool(listed) and "administrators" not in listed
+        return (_one_of(params.get("name"), users) and bool(listed) and "administrators" not in listed
                 and all(g in groups for g in listed))
     return False
 
@@ -184,7 +192,7 @@ class DsmClient:
         self._api_cache: dict[str, dict[str, Any]] = {}
         self.resolved_paths: dict[str, str] = {}
         self.session = requests.Session()
-        self.session.headers["User-Agent"] = "RelaxNAS/0.1 (read-only inventory)"
+        self.session.headers["User-Agent"] = f"RelaxNAS/{__version__}"
 
     # ------------------------------------------------------------------ URLs
 

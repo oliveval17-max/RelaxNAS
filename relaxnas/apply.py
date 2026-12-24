@@ -1,8 +1,10 @@
 """Application des droits cochés (v0.3), en sécurité.
 
 Déroulé imposé : liste des changements → confirmation (dans l'interface) → copie de
-l'état avant → application un par un → relecture après chacun → arrêt au premier
-écart → journal. Le retour arrière remet les droits d'avant, de la même façon.
+l'état avant → application un par un → relecture avant chacun (le droit est-il toujours
+celui qu'on a lu ?) et après chacun → arrêt au premier écart → journal. Le retour arrière
+remet les droits d'avant, de la même façon : si quelqu'un a changé un droit dans DSM
+entre-temps, RelaxNAS s'arrête au lieu de l'écraser.
 
 Seuls les dossiers autorisés un par un par l'utilisateur peuvent être modifiés
 (client.writable_shares) ; un droit « personnalisé » n'est jamais touché.
@@ -62,6 +64,21 @@ def changes_from(current: dict[str, dict[str, dict[str, str]]],
     return sorted(changes, key=lambda c: rank.get(c.after, 0) < rank.get(c.before, 0))
 
 
+def group_handoffs(changes: list[Change]) -> list[str]:
+    """Résumé du choix A : quand un groupe ne donne plus accès à un dossier, qui reçoit un droit
+    personnel à sa place. Le plan liste déjà chaque ligne ; ceci les regroupe en une phrase."""
+    lines = []
+    for share in sorted({c.share for c in changes}):
+        here = [c for c in changes if c.share == share]
+        groups = [c.name for c in here if c.kind == "groups" and c.before and not c.after]
+        people = [c.name for c in here if c.kind == "users" and not c.before and c.after]
+        if groups and people:
+            lines.append(f"{share} : {'le groupe' if len(groups) == 1 else 'les groupes'} "
+                         f"{', '.join(groups)} ne {'donne' if len(groups) == 1 else 'donnent'} plus "
+                         f"accès ; droit personnel pour {', '.join(people)}.")
+    return lines
+
+
 def refusal(change: Change, allowed: frozenset[str] | set[str] = WRITABLE_SHARES) -> str:
     """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
     if change.share not in allowed:
@@ -99,6 +116,15 @@ def apply_changes(client: DsmClient, changes: list[Change],
             change.status, change.error = "échec", reason or f"API {PERMISSION_API} absente"
         else:
             try:
+                now = read_rights(client, change.share)[change.kind].get(change.name, "")
+                if now != change.before:  # changé dans DSM depuis la lecture : on n'écrase pas
+                    change.status, change.read_back = "échec", now
+                    change.error = (f"changé dans DSM depuis la lecture (le NAS relit "
+                                    f"« {RIGHT_LABELS.get(now, now)} ») : relis le NAS, puis recommence")
+                    say(line(change))
+                    for rest in changes[index + 1:]:
+                        rest.status = "non tenté"
+                    break
                 client.set_share_right(change.share, KIND_TARGETS[change.kind], change.name,
                                        change.after, version)
                 change.read_back = read_rights(client, change.share)[change.kind].get(change.name, "")

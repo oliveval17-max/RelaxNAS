@@ -49,7 +49,7 @@ USER_ERRORS = {3121: PASSWORD_REFUSED, 3103: PASSWORD_REFUSED}
 
 def friendly_error(code: int, api: str | None = None, default: str = "Erreur DSM") -> str:
     if api == AUTH_API and code in AUTH_ERRORS:
-        return AUTH_ERRORS[code]
+        return f"{AUTH_ERRORS[code]} (code {code})"  # le code aide au diagnostic
     if api == USER_API and code in USER_ERRORS:
         return f"{USER_ERRORS[code]} (code {code})"
     if code in GENERIC_ERRORS:

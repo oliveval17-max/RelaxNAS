@@ -166,13 +166,20 @@ def test_reports_when_nas_ignores_disabling():
     assert result.left_disabled is False
 
 
-def test_falls_back_to_user_group_join_and_creation_without_expired():
-    nas = FakeNas(no_member_api=True, refuse_expired_on_create=True)
+def test_falls_back_to_user_group_join():
+    nas = FakeNas(no_member_api=True)
     result = run_accounts_test(nas, "pw", say=lambda _: None)
     assert all(s.ok for s in result.steps), [s.line() for s in result.steps]
-    assert result.steps[0].variant == "sans-expired" and "désactivé aussitôt" in result.steps[0].note
     assert result.steps[3].variant == "groupes-du-compte"
     assert result.left_disabled is True
+
+
+def test_never_creates_an_active_account():
+    nas = FakeNas(refuse_expired_on_create=True)  # un NAS qui refuserait « expired »
+    result = run_accounts_test(nas, "pw", say=lambda _: None)
+    assert "relaxessai" not in nas.users and result.stopped
+    creates = [p for t, a, m, p in nas.sent if m == "create" and a == "SYNO.Core.User"]
+    assert creates and all(p.get("expired") == "now" for p in creates)
 
 
 def test_post_sends_booleans_as_lowercase_text():

@@ -113,3 +113,25 @@ def test_additions_are_applied_before_removals():
     desired = {"users": {"C": {"b": "r", "a": ""}}, "groups": {"C": {"users": ""}}}
     order = [(c.kind, c.name) for c in changes_from(current, desired)]
     assert order == [("users", "b"), ("groups", "users")]
+
+
+def test_stops_if_changed_in_dsm_since_reading():
+    """Point soulevé par Mistral : ne jamais écraser un droit changé dans DSM entre-temps."""
+    nas = Nas({("RelaxTest", "local_user", "a"): ""})
+    changes = [Change("RelaxTest", "users", "a", "", "rw")]
+    apply_changes(nas, changes)
+    nas.rights[("RelaxTest", "local_user", "a")] = "r"  # quelqu'un change le droit dans DSM
+    back = apply_changes(nas, rollback_of(changes))
+    assert back[0].status == "échec" and "changé dans DSM" in back[0].error
+    assert "lecture seule" in back[0].error
+    assert nas.rights[("RelaxTest", "local_user", "a")] == "r"  # rien écrasé
+    assert nas.sent == [("RelaxTest", "local_user", "a")]  # aucun envoi pour le retour arrière
+
+
+def test_group_handoffs_summary():
+    from relaxnas.apply import group_handoffs
+
+    changes = [Change("RelaxTest", "users", "bob", "", "r"), Change("RelaxTest", "users", "eve", "", "rw"),
+               Change("RelaxTest", "groups", "users", "r", ""), Change("Photos", "users", "x", "r", "")]
+    assert group_handoffs(changes) == [
+        "RelaxTest : le groupe users ne donne plus accès ; droit personnel pour bob, eve."]

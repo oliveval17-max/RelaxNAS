@@ -149,3 +149,21 @@ def test_guard_blocks_administrators_even_if_authorized():
     change = AccountChange("join", "Alice", "administrators", False, True)
     apply_account_changes(nas, [change], "Gerant", {"Gerant"})
     assert change.status == "échec" and not nas.sent
+
+
+def test_stops_if_account_changed_in_dsm_since_reading():
+    nas = FakeNas()
+    nas.users["Alice"]["description"] = "Changé dans DSM"
+    change = AccountChange("field", "Alice", "description", "Compta", "Compta 2")
+    apply_account_changes(nas, [change], "Gerant", {"Gerant"})
+    assert change.status == "échec" and "changé dans DSM" in change.error
+    assert nas.users["Alice"]["description"] == "Changé dans DSM" and not nas.sent
+
+
+def test_create_stops_if_account_appeared_meanwhile():
+    nas = FakeNas()
+    plan = plan_for_marie()
+    nas.users["marie"] = {"name": "marie", "expired": "normal"}  # créé dans DSM entre-temps
+    apply_account_changes(nas, plan, "Gerant", {"Gerant"})
+    assert plan[0].status == "échec" and "existe déjà" in plan[0].error
+    assert not any(m == "create" for _, m, _ in nas.sent)
