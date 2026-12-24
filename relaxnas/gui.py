@@ -26,7 +26,8 @@ from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, r
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from . import accounts
 from .accounts import AccountChange
-from .apply import Change, apply_changes, changes_from, line, refusal, rollback_of, save_journal
+from .apply import (Change, apply_changes, changes_from, group_handoffs, line, refusal,
+                    rollback_of, save_journal)
 from .gui_accounts import AccountsView
 from .dsm_client import TEST_SHARE, DsmClient, DsmError
 from .export import save_snapshot
@@ -1227,6 +1228,11 @@ class RelaxNasApp(AccountsView):
                 text.insert("end", f"{prefix} {action['label']}\n", action["kind"])
             counts = count_changes(actions)
             text.insert("end", f"\nTotal : {resume_changements(counts)}\n")
+            handoffs = group_handoffs(changes_from(self.current, self.desired))
+            if handoffs:
+                text.insert("end", "\nEn résumé (les autres membres gardent leur accès) :\n")
+                for handoff in handoffs:
+                    text.insert("end", f"  {handoff}\n")
         allowed = self._write_section(win, text) if self.var_write.get() and actions else []
         text.configure(state="disabled")
         buttons = ctk.CTkFrame(win, fg_color="transparent")

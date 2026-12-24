@@ -182,6 +182,16 @@ Aucune écriture, seulement de la lecture et des recommandations.
   - [ ] Désactiver la 2FA depuis le compte de secours, pour confirmer le conseil donné dans l'infobulle
 - [ ] Connexion 2FA dans l'interface graphique
 
+### Revue de Mistral (23/12/2026) : durcissement
+
+- [x] Batterie de tests « pièges » dédiée au garde-fou du client (tests/test_dsm_client.py)
+- [x] Relecture juste avant chaque envoi (droits et comptes) : si DSM a changé entre-temps, arrêt au lieu d'écraser ; vaut aussi pour le retour arrière
+- [x] Essai des comptes : plus de forme qui créerait un compte actif, même un instant
+- [x] Plan des droits : résumé « le groupe X ne donne plus accès ; droit personnel pour … »
+- [x] Code DSM affiché avec les refus de connexion ; avertissement si --gui est combiné à d'autres options ; RelaxNAS se présente au NAS avec son vrai numéro de version
+- [ ] Identifiant de session hors de l'adresse des lectures (en-tête ou cookie), si DSM l'accepte
+- [ ] Jeton anti-falsification de DSM (SynoToken) : à ajouter si un DSM plus récent refuse une écriture (à surveiller sur le DS416play)
+
 ## v0.5 : services et sécurité
 
 - [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SFTP, SSH, Telnet, SNMP

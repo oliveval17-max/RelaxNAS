@@ -1,7 +1,8 @@
 """Comptes et groupes (v0.4) : changements prévus, application sûre, retour arrière.
 
 Même déroulé que pour les droits : liste → confirmation → application un par un →
-relecture après chacun → arrêt au premier écart → journal. Requêtes vérifiées sur le DS411
+relecture avant chacun (rien n'a changé dans DSM ?) et après chacun → arrêt au premier
+écart → journal. Requêtes vérifiées sur le DS411
 (DSM 6.2.4) avec --essai-comptes (docs/requetes-dsm.md).
 
 Garde-fous propres aux comptes :
@@ -214,12 +215,36 @@ def _read_back(client: DsmClient, change: AccountChange) -> Any:
     return account.enabled
 
 
+def _unchanged(client: DsmClient, change: AccountChange) -> tuple[bool, Any]:
+    """L'état du NAS est-il toujours celui d'avant ce changement ?"""
+    now = _read_back(client, change)
+    if change.action == "create":
+        return now is None, now
+    if change.action == "field":
+        return now == (change.before or ""), now
+    return now == change.before, now
+
+
+def _shown(change: AccountChange, value: Any) -> str:
+    if isinstance(value, bool):
+        if change.action in ("join", "leave"):
+            return "membre" if value else "pas membre"
+        return "activé" if value else "désactivé"
+    if isinstance(value, Account):
+        return "le compte existe déjà"
+    return "" if value is None else str(value)
+
+
 def _expected(change: AccountChange) -> Any:
     if change.action == "create":
         return change.after
     if change.action == "field":
         return change.after or ""
     return change.after
+
+
+class _Stop(Exception):
+    """Arrêt avant envoi (état changé ailleurs)."""
 
 
 def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: str, admins: set[str],
@@ -234,9 +259,17 @@ def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: s
             change.status, change.error = "échec", reason
         else:
             try:
+                same, now = _unchanged(client, change)
+                if not same:  # changé dans DSM depuis la lecture : on n'écrase pas
+                    change.status, change.read_back = "échec", now
+                    change.error = (f"changé dans DSM depuis la lecture (le NAS relit "
+                                    f"« {_shown(change, now)} ») : relis le NAS, puis recommence")
+                    raise _Stop
                 _send(client, change)
                 change.read_back = _read_back(client, change)
                 change.status = "appliqué" if change.read_back == _expected(change) else "différent"
+            except _Stop:
+                pass
             except DsmError as exc:
                 change.status, change.error = "échec", str(exc)
                 if exc.code in SESSION_ERRORS or exc.kind is not None:
@@ -255,12 +288,8 @@ def line(change: AccountChange) -> str:
     mark = {"appliqué": "✓", "différent": "≠", "échec": "✗", "non tenté": "·"}.get(change.status, " ")
     text = f"{mark} {change.label()}"
     if change.status == "différent":
-        shown = change.read_back
-        if isinstance(shown, bool):
-            shown = ("membre" if shown else "pas membre") if change.action in ("join", "leave") \
-                else ("activé" if shown else "désactivé")
-        elif isinstance(shown, Account):
-            shown = "créé, mais pas comme prévu"
+        shown = ("créé, mais pas comme prévu" if isinstance(change.read_back, Account)
+                 else _shown(change, change.read_back))
         text += f" (le NAS relit « {shown} »)"
     elif change.status == "échec":
         text += f" : {change.error}"

@@ -26,8 +26,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="relaxnas",
         description=(
-            "RelaxNAS : inventaire en lecture seule de la configuration "
-            "d'un NAS Synology (DSM 6.2 et 7.x). Ne modifie rien sur le NAS."
+            "RelaxNAS : configuration simple d'un NAS Synology (DSM 6.2 et 7.x). "
+            "Lecture seule par défaut ; rien n'est modifié sans le mode écriture et une confirmation."
         ),
     )
     parser.add_argument(
@@ -105,6 +105,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def run(args: argparse.Namespace) -> int:
     if args.gui:
         from .gui import run_gui
+
+        ignored = [flag for flag, on in (("--depuis", args.depuis is not None),
+                                         ("--rapport", getattr(args, "rapport", False)),
+                                         ("--essai-ecriture", getattr(args, "essai_ecriture", False)),
+                                         ("--essai-comptes", getattr(args, "essai_comptes", False)),
+                                         ("--diagnostic", getattr(args, "diagnostic", False))) if on]
+        if ignored:
+            print(f"Attention : avec --gui, {', '.join(ignored)} "
+                  f"{'est ignoré' if len(ignored) == 1 else 'sont ignorés'}.", file=sys.stderr)
 
         run_gui(host=args.host, port=args.port, user=args.user, insecure=args.insecure)
         return 0
