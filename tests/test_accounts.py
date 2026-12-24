@@ -231,3 +231,29 @@ def test_group_create_stops_if_it_appeared_meanwhile():
     change = AccountChange("gcreate", "", "famille", None, "Toute la famille")
     apply_account_changes(nas, [change], "Gerant", {"Gerant"})
     assert change.status == "échec" and "existe déjà" in change.error
+
+
+def test_dsm6_group_list_without_description():
+    """DS411 (DSM 6.2.4) : la liste des groupes ne donne pas la description."""
+    from relaxnas.accounts import groups_from
+
+    nas = group_nas()
+    real = nas._send
+
+    def send(api, method, version, params, transport, path=None):
+        response = real(api, method, version, params, transport, path)
+        if api == "SYNO.Core.Group" and method == "list":
+            data = response.payload["data"]
+            for g in data.get("groups", []):
+                g.pop("description", None)
+        return response
+
+    nas._send = send
+    change = AccountChange("gcreate", "", "famille", None, "Toute la famille")
+    apply_account_changes(nas, [change], "Gerant", {"Gerant"})
+    assert change.status == "appliqué"  # existence relue, pas la description
+    assert groups_from({"groups": {"groups": [{"name": "x"}]}}) == {"x": None}
+    edit = AccountChange("gfield", "", "compta", None, "Autre")
+    assert "illisible" in refusal(edit, "x", set())
+    plan = account_changes({}, {}, {}, {}, {}, {"compta": None}, {"compta": None})
+    assert plan == []

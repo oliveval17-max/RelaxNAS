@@ -255,7 +255,9 @@ class Inventory:
             )
             or {}
         )
-        self.sections["groups"] = self.probe("groups", "SYNO.Core.Group", "list") or {}
+        self.sections["groups"] = self.probe(  # avec la description, sinon sans (DSM 6.2.4)
+            "groups", "SYNO.Core.Group", "list",
+            params={"additional": json.dumps(["description"])}, fallback_params={}) or {}
         self.sections["shares"] = (
             self.probe(
                 "shares",
