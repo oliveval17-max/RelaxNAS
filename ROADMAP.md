@@ -166,7 +166,8 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [ ] En cochant « 2FA » : afficher les conseils pour ne pas se bloquer (compte administrateur de secours, mot de passe sur papier, adresse mail de secours) et proposer de créer le compte de secours s'il n'y a qu'un seul administrateur
 - [x] Création, modification, désactivation (pas de suppression : le retour arrière désactive un compte créé). Garde-fous : groupe administrators réglé dans DSM, jamais de désactivation d'un administrateur ni du compte utilisé par RelaxNAS
 - [x] Membres des groupes (cases à cocher dans la fiche)
-- [ ] Création et modification des groupes
+- [x] Création et modification des groupes (onglet Comptes : « + Nouveau groupe », description, membres) ; administrators, users et http restent gérés par DSM ; un groupe créé n'est jamais supprimé
+- [ ] Groupes essayés sur le DS411 (création) et la modification de description (requête `SYNO.Core.Group` `set` pas encore relevée)
 - [ ] Quotas par utilisateur et par groupe
 - [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
 - [ ] Limite de vitesse par utilisateur et par groupe

@@ -5,7 +5,7 @@ import string
 
 import pytest
 
-from relaxnas.accounts import (Account, AccountChange, account_changes, accounts_from,
+from relaxnas.accounts import (Account, AccountChange, account_changes, accounts_from, check_new_group,
                                apply_account_changes, check_new_user, generate_password,
                                members_from, refusal, rollback_of, save_journal)
 from relaxnas.dsm_client import DsmClient
@@ -167,3 +167,67 @@ def test_create_stops_if_account_appeared_meanwhile():
     apply_account_changes(nas, plan, "Gerant", {"Gerant"})
     assert plan[0].status == "échec" and "existe déjà" in plan[0].error
     assert not any(m == "create" for _, m, _ in nas.sent)
+
+
+def group_nas():
+    nas = FakeNas()
+    nas._api_cache["SYNO.Core.Group"] = {"maxVersion": 1, "minVersion": 1, "path": "entry.cgi"}
+    nas.group_desc = {"administrators": "", "users": "", "compta": "Compta"}
+    original = nas._send
+
+    def send(api, method, version, params, transport, path=None):
+        if api != "SYNO.Core.Group":
+            if api == "SYNO.Core.Group.Member" and params.get("group") not in nas.groups:
+                nas.groups[params["group"]] = []
+            return original(api, method, version, params, transport, path)
+        data = None
+        if method == "list":
+            data = {"groups": [{"name": g, "description": d} for g, d in nas.group_desc.items()]}
+        else:
+            nas.sent.append((api, method, dict(params)))
+            nas.group_desc[params["name"]] = params["description"]
+            nas.groups.setdefault(params["name"], [])
+        if transport != "compound":
+            return Response({"success": True, "data": data})
+        return Response({"success": True, "data": {"result": [
+            {"api": api, "method": method, "success": True, "data": data}]}})
+
+    nas._send = send
+    return nas
+
+
+def test_new_group_with_members_and_rollback_keeps_it():
+    groups = {"administrators": "", "users": "", "compta": "Compta"}
+    wanted_g = dict(groups, famille="Toute la famille", compta="Comptabilité")
+    cur, mem = accounts_from(SNAP), members_from(SNAP)
+    wanted = {g: set(n) for g, n in mem.items()}
+    wanted["famille"] = {"Alice"}
+    plan = account_changes(cur, cur, mem, wanted, {}, groups, wanted_g)
+    assert [c.label() for c in plan] == ["Nouveau groupe « famille » (Toute la famille)",
+                                         "Groupe compta : description « Compta » → « Comptabilité »",
+                                         "Alice : entre dans le groupe famille"]
+    nas = group_nas()
+    apply_account_changes(nas, plan, "Gerant", {"Gerant"})
+    assert [c.status for c in plan] == ["appliqué"] * 3, [c.error for c in plan]
+    assert nas.groups["famille"] == ["Alice"] and nas.group_desc["compta"] == "Comptabilité"
+    back = rollback_of(plan)
+    assert [c.label() for c in back] == ["Alice : quitte le groupe famille",
+                                         "Groupe compta : description « Comptabilité » → « Compta »"]
+    apply_account_changes(nas, back, "Gerant", {"Gerant"})
+    assert "famille" in nas.group_desc and nas.groups["famille"] == []  # gardé, vidé
+
+
+def test_system_groups_are_never_created_or_changed():
+    for name in ("administrators", "users", "http"):
+        assert "géré par DSM" in refusal(AccountChange("gcreate", "", name, None, ""), "x", set())
+        assert "existe déjà" in check_new_group(name.upper(), set())
+    assert check_new_group("famille", {"compta"}) == ""
+    assert "sans espace" in check_new_group("ma famille", set())
+
+
+def test_group_create_stops_if_it_appeared_meanwhile():
+    nas = group_nas()
+    nas.group_desc["famille"] = ""
+    change = AccountChange("gcreate", "", "famille", None, "Toute la famille")
+    apply_account_changes(nas, [change], "Gerant", {"Gerant"})
+    assert change.status == "échec" and "existe déjà" in change.error
