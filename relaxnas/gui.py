@@ -25,7 +25,7 @@ import customtkinter as ctk
 from . import verified
 from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
-from . import accounts
+from . import accounts, settings
 from .accounts import AccountChange
 from .apply import (Change, apply_changes, changes_from, group_handoffs, line, refusal,
                     rollback_of, save_journal)
@@ -754,7 +754,8 @@ class RelaxNasApp(AccountsView):
         "Sur un NAS neuf, l'assistant de Synology fait trois choses que RelaxNAS ne fait pas : "
         "installer DSM, créer le premier compte administrateur, puis créer le groupe de stockage "
         "et le volume (Gestionnaire de stockage ; SHR et Btrfs conseillés). Créer un volume efface "
-        "les disques : RelaxNAS n'y touche jamais. Ensuite, RelaxNAS prend le relais.")
+        "les disques : RelaxNAS n'y touche jamais. Ensuite, RelaxNAS te guide et prend le relais "
+        "à partir de l'étape 1 ci-dessous.")
     HELP_STEPS = (
         ("Se connecter",
          "Indique l'adresse du NAS et le compte administrateur. Laisse le port sur « auto » : "
@@ -825,7 +826,15 @@ class RelaxNasApp(AccountsView):
         for line in self.HELP_TIPS:
             self._label(body, f"•  {line}", font=self.f_small, color=FG_DIM, wraplength=540,
                         justify="left").pack(anchor="w", padx=16, pady=2)
-        self._secondary(win, "Fermer", win.destroy, width=120).pack(anchor="e", padx=24, pady=14)
+        foot = ctk.CTkFrame(win, fg_color="transparent")
+        foot.pack(fill="x", padx=24, pady=14)
+        self.var_help_at_start = tk.BooleanVar(master=self.root, value=not settings.load()["help_at_start"])
+        ctk.CTkCheckBox(foot, text="Ne plus afficher cette fenêtre au démarrage",
+                        variable=self.var_help_at_start, font=self.f_small, text_color=FG_DIM,
+                        fg_color=ACCENT, hover_color=ACCENT_HOVER, border_color=FG_MUTED,
+                        command=lambda: settings.save(help_at_start=not self.var_help_at_start.get())
+                        ).pack(side="left")
+        self._secondary(foot, "Fermer", win.destroy, width=120).pack(side="right")
         win.after(100, win.lift)
         return win
 
@@ -1606,5 +1615,7 @@ def run_gui(
     insecure: bool = False,
 ) -> None:
     root = ctk.CTk()
-    RelaxNasApp(root, host=host, port=port, user=user, insecure=insecure)
+    app = RelaxNasApp(root, host=host, port=port, user=user, insecure=insecure)
+    if settings.load()["help_at_start"]:  # rassure le débutant ; décochable dans la fenêtre
+        root.after(600, app.show_help)
     root.mainloop()

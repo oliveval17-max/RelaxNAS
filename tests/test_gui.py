@@ -525,3 +525,18 @@ def test_help_starts_with_what_stays_in_dsm(root):
                                                   "Préparer, puis appliquer"]
     assert any("Centre des journaux" in tip for tip in app.HELP_TIPS)
     app.show_help().destroy()
+
+
+def test_help_at_start_can_be_turned_off(root):
+    from relaxnas import settings
+    from relaxnas.gui import RelaxNasApp
+
+    assert settings.load()["help_at_start"] is True  # par défaut : affichée au démarrage
+    app = RelaxNasApp(root)
+    win = app.show_help()
+    assert app.var_help_at_start.get() is False
+    app.var_help_at_start.set(True)
+    settings.save(help_at_start=not app.var_help_at_start.get())
+    assert settings.load()["help_at_start"] is False
+    win.destroy()
+    assert "te guide et prend le relais à partir de l'étape 1" in app.HELP_BEFORE[1]
