@@ -104,3 +104,11 @@ sur 7, chaque fois par le lot (compound) seul, relues sur le NAS et confirmées 
   de mot de passe du NAS ».
 - La forme `SYNO.Core.User.Group` `join` (tâche de fond) reste en secours, non essayée.
 - Rien n'est supprimé par RelaxNAS : compte et groupe d'essai supprimés à la main dans DSM.
+
+### Groupes : description (DS411, DSM 6.2.4, 24/12/2026)
+
+`SYNO.Core.Group` `list` v1 renvoie `"description": ""` pour **tous** les groupes, même
+demandée avec `additional: ["description"]`, alors que DSM affiche bien « System default
+admin group », « Essai groupes »… La création (`create` avec `description`) l'enregistre bien.
+RelaxNAS considère donc la description comme illisible quand les groupes de DSM
+(administrators, users) arrivent sans description : sur ce DSM, elle se modifie dans DSM.

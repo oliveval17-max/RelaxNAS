@@ -95,16 +95,23 @@ def accounts_from(snapshot: dict[str, Any]) -> dict[str, Account]:
     return result
 
 
-# Liste des groupes avec leur description. Sans « additional », DSM 6.2.4 ne renvoie pas
-# la description (relevé sur le DS411 le 24/12/2026) ; on la demande, sinon on fait sans.
+# Liste des groupes avec leur description, si ce DSM la donne (DSM 6.2.4 ne la donne pas,
+# même demandée : relevé sur le DS411 le 24/12/2026) ; sinon on fait sans.
 GROUP_LIST_PARAMS = {"additional": json.dumps(["description"])}
 
 
 def groups_from(snapshot: dict[str, Any]) -> dict[str, str | None]:
     """Groupes lus : nom → description (None si ce DSM ne l'a pas donnée)."""
-    groups = (snapshot.get("groups", {}) or {}).get("groups", []) or []
-    return {g["name"]: (g.get("description") or "") if "description" in g else None
-            for g in groups if isinstance(g, dict) and g.get("name")}
+    groups = [g for g in (snapshot.get("groups", {}) or {}).get("groups", []) or []
+              if isinstance(g, dict) and g.get("name")]
+    found = {g["name"]: (g.get("description") or "") if "description" in g else None for g in groups}
+    # DSM 6.2.4 (DS411, 24/12/2026) renvoie « description » vide pour TOUS les groupes, même
+    # ceux qui en ont une (administrators : « System default admin group »). Si les groupes
+    # de DSM, qui ont toujours une description, arrivent vides, aucune n'est fiable.
+    system = [found[g] for g in (PROTECTED_GROUP, AUTO_GROUP) if g in found]
+    if system and all(d == "" for d in system):
+        return {name: None for name in found}
+    return found
 
 
 def members_from(snapshot: dict[str, Any]) -> dict[str, set[str]]:
