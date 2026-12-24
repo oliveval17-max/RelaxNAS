@@ -660,3 +660,16 @@ def test_gui_created_folder_shows_badge_and_counts(root):
     assert app.current["groups"]["Docs"] == {"administrators": "rw"}
     texts = [w.cget("text") for chip in app.stats_bar.winfo_children() for w in chip.winfo_children()]
     assert str(before + 1) in texts
+
+
+def test_rights_view_shows_which_view_is_active(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
+    assert app.lbl_mode.cget("text").startswith("VUE PAR PERSONNE")
+    app._on_mode("Par dossier")
+    assert app.lbl_mode.cget("text").startswith("VUE PAR DOSSIER")
+    app._select("Alice", "users")  # lien vers la vue par personne
+    assert app.lbl_mode.cget("text").startswith("VUE PAR PERSONNE")

@@ -708,6 +708,13 @@ class RelaxNasApp(AccountsView, FoldersView):
         main.grid(row=0, column=1, sticky="nsew")
         head = ctk.CTkFrame(main, fg_color="transparent")
         head.pack(fill="x", padx=20, pady=(16, 4))
+        # Repère de la vue active (retour d'utilisation : les deux vues se ressemblent).
+        pill = ctk.CTkFrame(head, fg_color=ACCENT, corner_radius=10)
+        pill.pack(anchor="w", pady=(0, 6))
+        self.lbl_mode = self._label(pill, "", font=self.f_caps, color=FG)
+        self.lbl_mode.pack(padx=10, pady=2)
+        tip(pill, "Deux façons de voir les mêmes droits. Pour changer de vue : « Par personne » ou "
+                  "« Par dossier », en haut à gauche, ou un clic sur un nom.")
         self.lbl_title = self._label(head, "", font=self.f_h1)
         self.lbl_title.pack(anchor="w")
         self.lbl_hint = self._label(head, "", font=self.f_small, color=FG_DIM)
@@ -1037,6 +1044,7 @@ class RelaxNasApp(AccountsView, FoldersView):
             for name in names:
                 self._entity_button("shares", name, lambda n=name: self._select_folder(n))
             if not names:
+                self.lbl_mode.configure(text="VUE PAR DOSSIER")
                 self._label(self.entity_list, "Aucun dossier lu", color=FG_MUTED,
                             font=self.f_small).pack(pady=12)
                 self._refresh_changed_count()
@@ -1069,6 +1077,7 @@ class RelaxNasApp(AccountsView, FoldersView):
                 self._select(self.entities["groups"][0], "groups")
             else:
                 self.lbl_title.configure(text="Droits")
+                self.lbl_mode.configure(text="VUE PAR PERSONNE")
                 self._sync_switches()
         self._refresh_changed_count()
 
@@ -1086,6 +1095,8 @@ class RelaxNasApp(AccountsView, FoldersView):
         self._highlight(f"{kind}:{name}")
         prefix = "Ce que peut ouvrir" if kind == "users" else "Ce que donne le groupe"
         self.lbl_title.configure(text=f"{prefix} {name}")
+        self.lbl_mode.configure(text=(f"VUE PAR PERSONNE  ·  {'une personne' if kind == 'users' else 'un groupe'}"
+                                      " → tous les dossiers"))
         self._sync_switches()
 
     def _select_folder(self, share: str) -> None:
@@ -1096,6 +1107,7 @@ class RelaxNasApp(AccountsView, FoldersView):
         self.folder = share
         self._highlight(f"shares:{share}")
         self.lbl_title.configure(text=f"Qui a accès à {share}")
+        self.lbl_mode.configure(text="VUE PAR DOSSIER  ·  un dossier → toutes les personnes")
         self._on_write_mode()
         self.col_labels[0].configure(text="PERSONNE")
         self._build_people_rows()
