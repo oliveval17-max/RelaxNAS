@@ -350,6 +350,23 @@ FOLDER_SNAPSHOT = dict(
 )
 
 
+def test_gui_folder_view_shows_disabled_admin(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(
+        FOLDER_SNAPSHOT,
+        users={"users": [{"name": "admin", "expired": "now"}, {"name": "Gerant"},
+                         {"name": "guest", "expired": "now"}]},
+        group_members={"administrators": ["admin", "Gerant"], "users": ["admin", "Gerant", "guest"]},
+    ))
+    app._on_view("Droits des dossiers")
+    app._on_mode("Par dossier")
+    assert app.people_notes["admin"].cget("text") == "administrateur · désactivé"
+    assert app.people_notes["Gerant"].cget("text") == "administrateur"
+    assert app.people_notes["guest"].cget("text") == "désactivé"
+
+
 def test_gui_folder_view_restricts_with_choice_a(root):
     from relaxnas.gui import RelaxNasApp
 
