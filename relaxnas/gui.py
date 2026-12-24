@@ -25,7 +25,7 @@ import customtkinter as ctk
 from . import verified
 from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
-from . import accounts
+from . import accounts, settings
 from .accounts import AccountChange
 from .apply import (Change, apply_changes, changes_from, group_handoffs, line, refusal,
                     rollback_of, save_journal)
@@ -749,19 +749,32 @@ class RelaxNasApp(AccountsView):
 
     # ------------------------------------------------------------------ aide
 
+    HELP_BEFORE = (
+        "Avant RelaxNAS : l'installation, dans DSM",
+        "Sur un NAS neuf, l'assistant de Synology fait trois choses que RelaxNAS ne fait pas : "
+        "installer DSM, créer le premier compte administrateur, puis créer le groupe de stockage "
+        "et le volume (Gestionnaire de stockage ; SHR et Btrfs conseillés). Créer un volume efface "
+        "les disques : RelaxNAS n'y touche jamais. Ensuite, RelaxNAS te guide et prend le relais "
+        "à partir de l'étape 1 ci-dessous.")
     HELP_STEPS = (
         ("Se connecter",
-         "Indique l'adresse du NAS et un compte administrateur. Laisse le port sur « auto » : "
-         "RelaxNAS le trouve tout seul. Il ne fait que lire : rien n'est modifié sur le NAS."),
-        ("Lire le bilan de sécurité",
+         "Indique l'adresse du NAS et le compte administrateur. Laisse le port sur « auto » : "
+         "RelaxNAS le trouve tout seul. Il commence toujours par lire : rien n'est modifié tant "
+         "que tu n'as pas activé le mode écriture."),
+        ("Comptes",
+         "Crée les comptes des personnes (« + Nouvel utilisateur ») et range-les dans des groupes. "
+         "Un compte n'est jamais supprimé par RelaxNAS : on le désactive."),
+        ("Droits des dossiers",
+         "« Par personne » : ce que chacun peut faire sur chaque dossier. « Par dossier » : qui a "
+         "accès à un dossier. Lecture = ouvrir et copier ; Écriture = aussi ajouter, modifier, supprimer."),
+        ("Préparer, puis appliquer",
+         "Coche ou décoche, puis « Voir les changements prévus » : c'est une simulation. Pour "
+         "appliquer : active le mode écriture (et, pour un dossier, « Autoriser RelaxNAS à modifier "
+         "ce dossier »), puis confirme avec le mot de passe. Chaque changement est vérifié sur le "
+         "NAS ; « Revenir en arrière » annule."),
+        ("Bilan de sécurité",
          "Chaque point est classé : rouge = risqué, orange = à améliorer, vert = conforme, "
          "bleu = simple information. Survole le « ? » pour savoir à quoi il sert et où le régler dans DSM."),
-        ("Voir les droits des dossiers",
-         "Choisis un utilisateur ou un groupe : les cases montrent ce qu'il peut faire sur chaque "
-         "dossier. Lecture = ouvrir et copier ; Écriture = aussi ajouter, modifier, supprimer."),
-        ("Préparer des changements",
-         "Coche ou décoche des cases, puis « Voir les changements prévus » : c'est une simulation, "
-         "rien n'est appliqué au NAS."),
         ("Garder une copie",
          "« Enregistrer le rapport » (onglet du bilan) crée un PDF à lire ou à imprimer. "
          "« Enregistrer une copie » garde sur l'ordinateur ce qui a été lu, avec le bilan. "
@@ -770,19 +783,35 @@ class RelaxNasApp(AccountsView):
     HELP_TIPS = (
         "Le mot de passe n'est jamais enregistré.",
         "Après deux mots de passe refusés, RelaxNAS s'arrête pour que le NAS ne bloque pas ton ordinateur.",
+        "Tout ce que RelaxNAS modifie apparaît dans DSM → Centre des journaux, au nom du compte utilisé.",
+        "Si quelque chose a changé dans DSM pendant que RelaxNAS était ouvert, il s'arrête au lieu "
+        "d'écraser : relis le NAS (« Changer de NAS », puis reconnecte-toi).",
         "« Changer de NAS » permet d'en lire un autre, puis de revenir au premier sans se reconnecter.",
+        "Clic droit dans un champ : couper, copier, coller.",
     )
 
     def show_help(self) -> ctk.CTkToplevel:
         win = ctk.CTkToplevel(self.root, fg_color=BG)
         win.title("RelaxNAS — Comment ça marche ?")
-        win.geometry("620x640")
+        win.geometry("620x700")
         win.transient(self.root)
         self._label(win, "Comment ça marche ?", font=self.f_h1).pack(anchor="w", padx=24, pady=(20, 2))
-        self._label(win, "RelaxNAS lit la configuration de ton NAS Synology et t'aide à la comprendre.",
+        self._label(win, "RelaxNAS t'aide à configurer ton NAS Synology simplement : comptes, droits "
+                         "des dossiers, sécurité.",
                     font=self.f_small, color=FG_DIM).pack(anchor="w", padx=24, pady=(0, 10))
         body = ctk.CTkScrollableFrame(win, fg_color="transparent", scrollbar_button_color=BORDER)
         body.pack(fill="both", expand=True, padx=12)
+        before = self._card(body)
+        before.configure(border_color=WARN)
+        before.pack(fill="x", padx=8, pady=5)
+        before.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(before, text="DSM", width=34, height=34, corner_radius=17, fg_color=SURFACE_HI,
+                     text_color=WARN, font=self.f_caps).grid(row=0, column=0, rowspan=2, padx=(14, 12),
+                                                             pady=14, sticky="n")
+        self._label(before, self.HELP_BEFORE[0], font=self.f_bold, color=WARN).grid(
+            row=0, column=1, sticky="w", pady=(14, 0))
+        self._label(before, self.HELP_BEFORE[1], font=self.f_small, color=FG_DIM, wraplength=440,
+                    justify="left").grid(row=1, column=1, sticky="w", padx=(0, 14), pady=(2, 14))
         for index, (title, text) in enumerate(self.HELP_STEPS, start=1):
             card = self._card(body)
             card.pack(fill="x", padx=8, pady=5)
@@ -797,7 +826,15 @@ class RelaxNasApp(AccountsView):
         for line in self.HELP_TIPS:
             self._label(body, f"•  {line}", font=self.f_small, color=FG_DIM, wraplength=540,
                         justify="left").pack(anchor="w", padx=16, pady=2)
-        self._secondary(win, "Fermer", win.destroy, width=120).pack(anchor="e", padx=24, pady=14)
+        foot = ctk.CTkFrame(win, fg_color="transparent")
+        foot.pack(fill="x", padx=24, pady=14)
+        self.var_help_at_start = tk.BooleanVar(master=self.root, value=not settings.load()["help_at_start"])
+        ctk.CTkCheckBox(foot, text="Ne plus afficher cette fenêtre au démarrage",
+                        variable=self.var_help_at_start, font=self.f_small, text_color=FG_DIM,
+                        fg_color=ACCENT, hover_color=ACCENT_HOVER, border_color=FG_MUTED,
+                        command=lambda: settings.save(help_at_start=not self.var_help_at_start.get())
+                        ).pack(side="left")
+        self._secondary(foot, "Fermer", win.destroy, width=120).pack(side="right")
         win.after(100, win.lift)
         return win
 
@@ -1578,5 +1615,7 @@ def run_gui(
     insecure: bool = False,
 ) -> None:
     root = ctk.CTk()
-    RelaxNasApp(root, host=host, port=port, user=user, insecure=insecure)
+    app = RelaxNasApp(root, host=host, port=port, user=user, insecure=insecure)
+    if settings.load()["help_at_start"]:  # rassure le débutant ; décochable dans la fenêtre
+        root.after(600, app.show_help)
     root.mainloop()

@@ -514,3 +514,29 @@ def test_right_click_menu_in_fields(root, monkeypatch):
     app._acc_generate()  # affiché en clair : copie possible
     app.new_pwd._entry.event_generate("<Button-3>", x=5, y=5)
     assert shown[2][:2] == ["Couper", "Copier"]
+
+
+def test_help_starts_with_what_stays_in_dsm(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    assert "Avant RelaxNAS" in app.HELP_BEFORE[0] and "efface" in app.HELP_BEFORE[1]
+    assert [t for t, _ in app.HELP_STEPS][:4] == ["Se connecter", "Comptes", "Droits des dossiers",
+                                                  "Préparer, puis appliquer"]
+    assert any("Centre des journaux" in tip for tip in app.HELP_TIPS)
+    app.show_help().destroy()
+
+
+def test_help_at_start_can_be_turned_off(root):
+    from relaxnas import settings
+    from relaxnas.gui import RelaxNasApp
+
+    assert settings.load()["help_at_start"] is True  # par défaut : affichée au démarrage
+    app = RelaxNasApp(root)
+    win = app.show_help()
+    assert app.var_help_at_start.get() is False
+    app.var_help_at_start.set(True)
+    settings.save(help_at_start=not app.var_help_at_start.get())
+    assert settings.load()["help_at_start"] is False
+    win.destroy()
+    assert "te guide et prend le relais à partir de l'étape 1" in app.HELP_BEFORE[1]
