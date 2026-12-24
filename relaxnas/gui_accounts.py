@@ -363,18 +363,27 @@ class AccountsView:
         locked = group in (PROTECTED_GROUP, AUTO_GROUP)
         hint = ("Nouveau groupe, pas encore créé sur le NAS." if new else
                 "Modifie la description ou les membres, puis « Voir les changements prévus ».")
-        if self.acc_gcurrent.get(group, "") is None and not locked:
-            hint += "\nCe DSM ne donne pas la description des groupes : elle se modifie dans DSM."
+        unreadable = self.acc_gcurrent.get(group, "") is None
+        if unreadable and not new:
+            hint = "Modifie les membres, puis « Voir les changements prévus »."
         if group == PROTECTED_GROUP:
             hint = "Les administrateurs ont tous les droits sur le NAS : ce groupe se règle dans DSM."
         elif group == AUTO_GROUP:
             hint = "Tout le monde fait partie du groupe « users » : DSM le gère seul."
         form = self._acc_head(f"Groupe {group}", hint)
-        self.grp_desc = self._acc_field(form, 0, "Description", self.acc_gwanted.get(group) or "",
-                                        "Par exemple : Toute la famille")
-        if locked or self.acc_gcurrent.get(group, "") is None:
-            self.grp_desc.configure(state="disabled")
+        if locked or unreadable:
+            # Pas de champ grisé (on le prendrait pour un champ vide) : un texte qui dit pourquoi.
+            self.grp_desc = None
+            self._label(form, "Description", font=self.f_small, color=self.C["FG_DIM"]).grid(
+                row=0, column=0, sticky="w", padx=(8, 12), pady=6)
+            text = (f"Non lue : ce DSM ne la donne pas à RelaxNAS. Pour la voir ou la changer : "
+                    f"DSM → Panneau de configuration → Groupe → {group} → Modifier."
+                    if unreadable else (self.acc_gwanted.get(group) or "(aucune)") + "   · réglée dans DSM")
+            self._label(form, text, font=self.f_small, color=self.C["FG_MUTED"], wraplength=560,
+                        justify="left").grid(row=0, column=1, columnspan=3, sticky="w", pady=6)
         else:
+            self.grp_desc = self._acc_field(form, 0, "Description", self.acc_gwanted.get(group) or "",
+                                            "Par exemple : Toute la famille")
             self.grp_desc.bind("<KeyRelease>", lambda e: self._acc_on_group_edit(), add="+")
         self.grp_boxes = self._acc_members_boxes(form, 1, group, locked)
         if new:
@@ -389,7 +398,7 @@ class AccountsView:
         group = selected[1]
         if group in (PROTECTED_GROUP, AUTO_GROUP):
             return
-        if self.acc_gcurrent.get(group, "") is not None:
+        if self.grp_desc is not None:
             self.acc_gwanted[group] = self.grp_desc.get().strip()
         members = self.acc_wanted.setdefault(group, set())
         for name, var in self.grp_boxes.items():

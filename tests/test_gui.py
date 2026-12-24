@@ -567,7 +567,7 @@ def test_gui_new_group_with_members(root):
     app._acc_on_group_edit()
     assert "Bob : entre dans le groupe famille" in [c.label() for c in app.account_plan()]
     app._acc_select(("group", "administrators"))
-    assert app.grp_desc.cget("state") == "disabled"
+    assert app.grp_desc is None  # groupe de DSM : texte, pas de champ grisé
 
 
 def test_gui_accounts_people_groups_switch(root):
@@ -587,3 +587,27 @@ def test_gui_accounts_people_groups_switch(root):
     assert app.acc_selected == ("group", None) and app.btn_acc_new.cget("fg_color") == app.C["ACCENT"]
     app._acc_on_kind("Personnes")
     assert app.acc_selected == "Alice" and app.acc_seg.get() == "Personnes"
+
+
+def test_gui_group_description_unreadable_on_dsm6(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, groups={"groups": [
+        {"name": n, "description": ""} for n in ("administrators", "users", "famille")]}))
+    app._acc_select(("group", "famille"))
+    root.update_idletasks()
+    assert app.grp_desc is None
+    import customtkinter as ctk
+
+    def labels(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkLabel):
+                yield child.cget("text")
+            yield from labels(child)
+
+    texts = list(labels(app.acc_main))
+    assert any("Non lue" in t and "Groupe → famille → Modifier" in t for t in texts)
+    app.grp_boxes["Alice"].set(True)
+    app._acc_on_group_edit()  # les membres restent modifiables
+    assert [c.label() for c in app.account_plan()] == ["Alice : entre dans le groupe famille"]
