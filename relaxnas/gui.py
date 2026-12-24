@@ -1179,7 +1179,10 @@ class RelaxNasApp(AccountsView, FoldersView):
                 box.configure(state="disabled" if locked else "normal")
             note = self.people_notes[user]
             if admin:
-                note.configure(text="administrateur", text_color=FG_MUTED)
+                label = "administrateur"
+                if user in self.disabled_users:
+                    label += " · désactivé"
+                note.configure(text=label, text_color=FG_MUTED)
                 note._relax_tooltip.text = ("Les administrateurs gardent toujours l'accès : leurs "
                                             "droits se règlent dans DSM.")
             elif item.right in SPECIAL_RIGHTS:
