@@ -214,6 +214,18 @@ RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se
 - [ ] Identifiant de session hors de l'adresse des lectures (en-tête ou cookie), si DSM l'accepte
 - [ ] Jeton anti-falsification de DSM (SynoToken) : à ajouter si un DSM plus récent refuse une écriture (à surveiller sur le DS416play)
 
+## Diffusion : avant l'appel à testeurs
+
+Retours du groupe Facebook des utilisateurs francophones de DSM (24-25/12/2026) : besoin
+confirmé (« on oublie toujours un truc », « valider chaque étape avec les explications »),
+des volontaires pour tester, une demande de modèle d'installation (prévu en v0.6, profils).
+
+- [ ] Installation en double-clic, sans terminal : programme pour Windows (.exe), puis Linux
+- [ ] Choisir la licence (gratuit, libre ou non) et l'indiquer dans le dépôt
+- [ ] Page « Comment tester » dans le README : NAS de test ou ancien NAS seulement, jamais le NAS de production
+- [ ] Test débutant : un premier testeur qui ne connaît pas DSM, sans explication, avec une mission concrète (créer deux personnes, un groupe, un dossier, des droits, puis le bilan)
+- [ ] Appel à testeurs volontaires, avec le retour de chacun
+
 ## v0.5 : services et sécurité
 
 - [ ] Interrupteurs SMB (version minimale), AFP, NFS, FTP / FTPS, SFTP, SSH, Telnet, SNMP
