@@ -3,24 +3,24 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
-## Point d'étape — 24/12/2026 (version 0.4 en cours)
+## Point d'étape — 25/12/2026 (version 0.4.0a1)
 
 **Où on en est.** La lecture est complète (bilan de sécurité, rapport PDF, accès réel).
-RelaxNAS sait **modifier les droits des dossiers** (v0.3, publiée en 0.3.0a1) et, depuis la
-v0.4, **créer et modifier des comptes, des groupes et des dossiers partagés**, avec les mêmes
-garde-fous : plan, mode écriture, confirmation, relecture avant et après, journal, retour arrière.
+RelaxNAS sait **modifier les droits des dossiers** (v0.3) et **créer et modifier des comptes,
+des groupes et des dossiers partagés** (v0.4), avec les mêmes garde-fous : plan, mode écriture,
+confirmation, relecture avant et après, journal, retour arrière.
 
 - Onglets dans l'ordre d'un débutant : Comptes → Dossiers → Droits des dossiers → Bilan de sécurité.
-- DSM 6 (DS411, Windows 11) : comptes, groupes, dossiers et suppressions sans risque validés le 24/12/2026.
-- DSM 7 (DS415+, Linux Mint) : comptes validés le 23/12/2026 ; dossiers, suppressions et description des groupes à essayer.
+- Validé sur DSM 6 (DS411, Windows 11) les 23 et 24/12/2026 et sur DSM 7 (DS415+, Linux Mint) les 23 et 25/12/2026.
+- Suppressions sans risque : requêtes relevées sur les deux DSM ; reste à les proposer dans l'interface.
 - Windows, Debian 12 et Ubuntu : vérifiés à chaque modification (CI).
 
 **À savoir sur le DS415+** : l'assistant « Configurer le routeur » a mémorisé la Freebox le 19/12 (aucune règle créée). Le bilan affiche donc « Une box est configurée dans DSM ». Sans danger.
 
 **Prochaines étapes, dans l'ordre**
-1. Essais sur le DS415+ (DSM 7) : `--essai-dossiers`, `--essai-suppression`, onglet Dossiers, description des groupes.
-2. Publication de la 0.4.0a1.
-3. Suppressions sans risque dans l'interface (option B), puis le reste de la v0.4 (changement de mot de passe, 2FA, quotas, droits sur les applications).
+1. Installation en double-clic pour les débutants (programme pour Windows, puis Linux), avant l'appel à testeurs.
+2. Suppressions sans risque dans l'interface (option B), puis le reste de la v0.4 (changement de mot de passe, 2FA, quotas, droits sur les applications).
+3. Choisir la licence (gratuit, libre ou non) avant de diffuser.
 4. Plus tard en v0.3 : regrouper de nouveau par le groupe quand tout le monde est coché ; sauvegarde .dss automatique.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
@@ -172,17 +172,17 @@ Aucune écriture, seulement de la lecture et des recommandations.
 - [x] Membres des groupes (cases à cocher dans la fiche)
 - [x] Création et modification des groupes (onglet Comptes : « + Nouveau groupe », description, membres) ; administrators, users et http restent gérés par DSM ; un groupe créé n'est jamais supprimé
 - [x] Groupes essayés sur le DS411 (DSM 6.2.4, 24/12/2026) : création, ajout et retrait d'un membre, vérifiés dans DSM. DSM 6 ne donne pas la description des groupes : affichée « non lue », à modifier dans DSM
-- [ ] Description des groupes sur le DS415+ (DSM 7) : lecture, puis modification (requête `SYNO.Core.Group` `set` pas encore relevée)
+- [x] Description des groupes sur le DS415+ (DSM 7.1.1, 25/12/2026) : lue, puis modifiée (`SYNO.Core.Group` `set` : nom, description), vérifiée dans DSM
 - [ ] Quotas par utilisateur et par groupe
 - [ ] Droits sur les applications (File Station, Photos, Drive…) par utilisateur et par groupe
 - [ ] Limite de vitesse par utilisateur et par groupe
 - [x] Onglets dans l'ordre d'un débutant : Comptes → Dossiers → Droits des dossiers → Bilan de sécurité
 - [ ] Volume : RelaxNAS vérifie qu'il en existe un ; sinon, guide pas à pas pour le créer dans DSM (chemin exact, SHR et Btrfs conseillés). RelaxNAS ne crée jamais de groupe de stockage ni de volume (cela efface les disques). L'installation de DSM et le premier compte administrateur restent à l'assistant de Synology
 - [x] Essai `--essai-dossiers` sur le DS411 (DSM 6.2.4, 24/12/2026) : 4 étapes sur 4 ; un dossier créé n'est accessible qu'aux administrateurs
-- [ ] Même essai sur le DS415+ (DSM 7)
+- [x] Même essai sur le DS415+ (DSM 7.1.1, 25/12/2026) : 4 étapes sur 4
 - [x] Onglet « Dossiers » : « + Nouveau dossier » (nom, description, volume, corbeille, masqué), réglages des dossiers existants ; jamais de suppression, de renommage ni de chiffrement
 - [x] Onglet « Dossiers » essayé sur le DS411 (DSM 6.2.4, 24/12/2026) : dossier créé, puis lecture donnée dans « Droits des dossiers », vérifiés dans DSM, retour arrière
-- [ ] Onglet « Dossiers » essayé sur le DS415+ (DSM 7)
+- [x] Onglet « Dossiers » essayé sur le DS415+ (DSM 7.1.1, 25/12/2026) : dossier créé, puis droits donnés, vérifiés dans DSM
 - [ ] Quotas par dossier partagé
 - [x] Mot de passe jamais enregistré (ni journal, ni copie) ; règles de mot de passe du NAS respectées (refus clair : « Mot de passe refusé : il ne respecte pas les règles… »)
 - [ ] Essai réel de la 2FA sur le DS411 (DSM 6, vide), à faire avant la connexion 2FA dans l'interface graphique :
@@ -202,7 +202,7 @@ RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se
 - [ ] Ces suppressions n'ont pas de retour arrière : l'écran le dit avant la confirmation
 - [x] Essai `--essai-suppression` sur le DS411 (DSM 6.2.4, 24/12/2026) : 7 étapes sur 7 (dossier vérifié vide puis supprimé, compte, groupe vide)
 - [x] Refus d'un dossier qui contient un fichier, vérifié sur le DS411 (24/12/2026) : dossier gardé, « [PROTÉGÉ] »
-- [ ] Même essai sur le DS415+ (DSM 7)
+- [x] Même essai sur le DS415+ (DSM 7.1.1, 25/12/2026) : 7 étapes sur 7
 
 ### Revue de Mistral (23/12/2026) : durcissement
 
