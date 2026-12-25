@@ -128,3 +128,9 @@ par le lot (compound), relues sur le NAS.
 Création du dossier : `SYNO.Core.Share` `create` v1, `name` et `shareinfo` (name, name_org
 vide, vol_path, desc, enable_recycle_bin, recycle_bin_admin_only), par le lot ; modification
 avec `set` (name_org = name). Vérifié avec `--essai-dossiers` le même jour.
+
+### DSM 7 (DS415+, DSM 7.1.1-42962 Update 10, 25/12/2026)
+
+`--essai-dossiers` (4/4) et `--essai-suppression` (7/7) réussis avec les mêmes requêtes que
+sur DSM 6. Sur DSM 7, la liste des groupes donne bien leur description, et
+`SYNO.Core.Group` `set` (`name`, `description`) la modifie : vérifié dans DSM.
