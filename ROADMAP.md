@@ -18,9 +18,9 @@ confirmation, relecture avant et après, journal, retour arrière.
 **À savoir sur le DS415+** : l'assistant « Configurer le routeur » a mémorisé la Freebox le 19/12 (aucune règle créée). Le bilan affiche donc « Une box est configurée dans DSM ». Sans danger.
 
 **Prochaines étapes, dans l'ordre**
-1. Installation en double-clic pour les débutants (programme pour Windows, puis Linux), avant l'appel à testeurs.
-2. Suppressions sans risque dans l'interface (option B), puis le reste de la v0.4 (changement de mot de passe, 2FA, quotas, droits sur les applications).
-3. Choisir la licence (gratuit, libre ou non) avant de diffuser.
+1. Version 0.4.0a2, corrections seulement (voir `docs/plan-correctif-revue-mistral.md`), publiée après les essais sur le DS411 et le DS415+.
+2. Avant l'appel à testeurs : dossier fixe pour les copies et les journaux, connexion 2FA dans l'interface, puis installation en double-clic (Windows, puis Linux).
+3. Suppressions sans risque dans l'interface (option B), puis le reste de la v0.4 (changement de mot de passe, quotas, droits sur les applications).
 4. Plus tard en v0.3 : regrouper de nouveau par le groupe quand tout le monde est coché ; sauvegarde .dss automatique.
 
 **Règles apprises en route (à respecter par toute personne ou IA qui contribue)**
@@ -191,12 +191,12 @@ Aucune écriture, seulement de la lecture et des recommandations.
   - [ ] Se connecter avec RelaxNAS en ligne de commande avec le code à 6 chiffres
   - [ ] Vérifier que l'interface graphique affiche un message clair avec ce compte
   - [ ] Désactiver la 2FA depuis le compte de secours, pour confirmer le conseil donné dans l'infobulle
-- [ ] Connexion 2FA dans l'interface graphique
+- [ ] Connexion 2FA dans l'interface graphique, avant l'appel à testeurs (décision du 28/12/2026)
 
 ### Suppression sans risque (décision du 24/12/2026 : option B)
 
 RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se supprime dans DSM.
-- [ ] **Dossier partagé vide** : vérifié vide sur le NAS juste avant (aucun fichier, hors corbeille et fichiers techniques de DSM), confirmation en tapant le nom du dossier ; un dossier qui contient le moindre fichier reste à supprimer dans DSM. Requêtes relevées par `--essai-suppression` (voir docs/requetes-dsm.md) ; reste à le faire dans l'interface
+- [ ] **Dossier partagé vide** : vérifié vide sur le NAS juste avant (aucun fichier, corbeille vide et aucun instantané ; seuls les fichiers techniques de DSM sont ignorés), confirmation en tapant le nom du dossier ; un dossier qui contient le moindre fichier, même dans sa corbeille, ou dont le contenu est illisible, reste à supprimer dans DSM. RelaxNAS ne vide jamais la corbeille. Requêtes relevées par `--essai-suppression` (voir docs/requetes-dsm.md) ; reste à le faire dans l'interface
 - [ ] **Compte jamais utilisé** : jamais connecté et sans aucun fichier (dossier personnel vide ou absent), confirmation en tapant le nom ; jamais un administrateur ni le compte utilisé par RelaxNAS
 - [ ] **Groupe vide** : sans membre et sans droit sur aucun dossier ; jamais administrators, users ni http
 - [ ] Ces suppressions n'ont pas de retour arrière : l'écran le dit avant la confirmation
@@ -214,14 +214,27 @@ RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se
 - [ ] Identifiant de session hors de l'adresse des lectures (en-tête ou cookie), si DSM l'accepte
 - [ ] Jeton anti-falsification de DSM (SynoToken) : à ajouter si un DSM plus récent refuse une écriture (à surveiller sur le DS416play)
 
+### Version 0.4.0a2 : corrections (plan du 27/12/2026, complété le 28/12/2026)
+
+Aucune nouvelle fonction. Détail et preuves : `docs/plan-correctif-revue-mistral.md`.
+- [ ] R1, A, C : statut « incertain », journal toujours écrit, retour arrière qui ne se bloque plus après un écart
+- [ ] R4, B : une réponse vide ou inattendue est « illisible », jamais « aucun droit »
+- [ ] R2 : droits des groupes `administrators` et `http` verrouillés
+- [ ] R3, D : corbeille non vide, instantanés ou contenu illisible = dossier gardé
+- [ ] R5 : le plan nomme les comptes qui perdent l'accès
+- [ ] Essais sur le DS411, puis le DS415+, avant la publication
+
 ## Diffusion : avant l'appel à testeurs
 
 Retours du groupe Facebook des utilisateurs francophones de DSM (24-25/12/2026) : besoin
 confirmé (« on oublie toujours un truc », « valider chaque étape avec les explications »),
 des volontaires pour tester, une demande de modèle d'installation (prévu en v0.6, profils).
 
+- [ ] Dossier fixe et visible pour les copies et les journaux (avant l'installation en double-clic)
+- [ ] Connexion 2FA dans l'interface graphique (sans terminal, un compte avec 2FA ne peut pas se connecter)
 - [ ] Installation en double-clic, sans terminal : programme pour Windows (.exe), puis Linux
-- [ ] Choisir la licence (gratuit, libre ou non) et l'indiquer dans le dépôt
+- [x] Licence : GPLv3, gratuite et libre (fichier `LICENSE`, confirmée le 28/12/2026)
+- [ ] README à jour : il parle encore de « lecture seule » et ne nomme pas la licence
 - [ ] Page « Comment tester » dans le README : NAS de test ou ancien NAS seulement, jamais le NAS de production
 - [ ] Test débutant : un premier testeur qui ne connaît pas DSM, sans explication, avec une mission concrète (créer deux personnes, un groupe, un dossier, des droits, puis le bilan)
 - [ ] Appel à testeurs volontaires, avec le retour de chacun
