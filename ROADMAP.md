@@ -230,7 +230,7 @@ Retours du groupe Facebook des utilisateurs francophones de DSM (24-25/12/2026) 
 confirmé (« on oublie toujours un truc », « valider chaque étape avec les explications »),
 des volontaires pour tester, une demande de modèle d'installation (prévu en v0.6, profils).
 
-- [ ] Dossier fixe et visible pour les copies et les journaux (avant l'installation en double-clic)
+- [x] Dossier fixe et visible pour les copies et les journaux : `RelaxNAS-fichiers`, dans le dossier personnel
 - [ ] Connexion 2FA dans l'interface graphique (sans terminal, un compte avec 2FA ne peut pas se connecter)
 - [ ] Installation en double-clic, sans terminal : programme pour Windows (.exe), puis Linux
 - [x] Licence : GPLv3, gratuite et libre (fichier `LICENSE`, confirmée le 28/12/2026)

@@ -56,6 +56,14 @@ Le mot de passe administrateur est demandé après le lancement.
 
 À la fin, l'outil affiche un résumé à l'écran et enregistre un fichier `relaxnas_snapshot_<host>_<date>.json`.
 
+### Où sont mes fichiers ?
+
+Copies, journaux, comptes rendus et rapports vont toujours au même endroit : le dossier
+**`RelaxNAS-fichiers`**, dans ton dossier personnel (`C:\Users\ton-nom` sous Windows, `/home/ton-nom`
+sous Linux). Il est créé au premier besoin. Après une application, le bouton « Ouvrir le dossier »
+y mène. En ligne de commande, `--output DOSSIER` permet d'en choisir un autre. Il contient les noms
+des comptes et des dossiers du NAS : à garder pour soi.
+
 ### Interface graphique (v0.2, alpha)
 
 ```bash

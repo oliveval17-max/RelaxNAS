@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from relaxnas.dossier import files_dir
 from relaxnas.cli import parse_args, run
 from relaxnas.dsm_client import DsmClient, DsmError
 from relaxnas.inventory import Inventory
@@ -265,7 +266,8 @@ def test_cli_2fa_flow(tmp_path, monkeypatch):
     args = parse_args(["192.168.1.6", "--insecure", "--user", "admin_tool"])
     code = run(args)
     assert code == 0
-    assert list(tmp_path.glob("relaxnas_snapshot_*.json"))
+    assert list(files_dir().glob("relaxnas_snapshot_*.json"))
+    assert not list(tmp_path.glob("relaxnas_*.json"))  # plus rien dans le dossier courant
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch):
@@ -277,7 +279,7 @@ def test_cli_end_to_end(tmp_path, monkeypatch):
     code = run(args)
     assert code == 0
 
-    files = list(tmp_path.glob("relaxnas_snapshot_*.json"))
+    files = list(files_dir().glob("relaxnas_snapshot_*.json"))
     assert len(files) == 1
     snapshot = json.loads(files[0].read_text(encoding="utf-8"))
     assert snapshot["meta"]["host"] == "192.168.1.6"
