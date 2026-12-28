@@ -3,7 +3,9 @@
 Objectif : configurer DSM facilement, depuis des fenêtres à cases à cocher et
 des formulaires, sans passer par l'interface web du NAS.
 
-## Point d'étape — 25/12/2026 (version 0.4.0a1)
+**Pour reprendre le projet : [docs/REPRISE.md](docs/REPRISE.md)** (état, essais à faire, décisions, ordre des étapes).
+
+## Point d'étape — 28/12/2026 (version 0.4.0a1 publiée, 0.4.0a2 codée)
 
 **Où on en est.** La lecture est complète (bilan de sécurité, rapport PDF, accès réel).
 RelaxNAS sait **modifier les droits des dossiers** (v0.3) et **créer et modifier des comptes,
@@ -18,7 +20,7 @@ confirmation, relecture avant et après, journal, retour arrière.
 **À savoir sur le DS415+** : l'assistant « Configurer le routeur » a mémorisé la Freebox le 19/12 (aucune règle créée). Le bilan affiche donc « Une box est configurée dans DSM ». Sans danger.
 
 **Prochaines étapes, dans l'ordre**
-1. Version 0.4.0a2, corrections seulement (voir `docs/plan-correctif-revue-mistral.md`), publiée après les essais sur le DS411 et le DS415+.
+1. Version 0.4.0a2, corrections seulement (voir `docs/plan-correctif-revue-mistral.md`) : tout est codé, à publier après les essais sur le DS411 et le DS415+.
 2. Avant l'appel à testeurs : dossier fixe pour les copies et les journaux, connexion 2FA dans l'interface, puis installation en double-clic (Windows, puis Linux).
 3. Suppressions sans risque dans l'interface (option B), puis le reste de la v0.4 (changement de mot de passe, quotas, droits sur les applications).
 4. Plus tard en v0.3 : regrouper de nouveau par le groupe quand tout le monde est coché ; sauvegarde .dss automatique.
