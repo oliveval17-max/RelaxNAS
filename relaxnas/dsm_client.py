@@ -87,7 +87,8 @@ class DsmError(RuntimeError):
 
     `code` : code d'erreur DSM, s'il y en a un.
     `kind` : nature d'une erreur réseau : "ssl" (certificat refusé), "not_tls" (le port
-    répond, mais pas en HTTPS), "timeout", "unreachable" ou "not_dsm" ; "address" pour une
+    répond, mais pas en HTTPS), "timeout", "unreachable",
+    "interrupted" (réponse coupée) ou "not_dsm" ; "address" pour une
     adresse mal tapée.
     """
 
@@ -365,6 +366,8 @@ class DsmClient:
                 "Vérifie l'IP, le port (5000 pour HTTP, 5001 pour HTTPS) et que tu es sur le même réseau.",
                 kind="unreachable",
             ) from exc
+        except requests.exceptions.RequestException as exc:  # réponse coupée, illisible…
+            raise DsmError("L'échange avec le NAS a été interrompu.", kind="interrupted") from exc
 
         try:
             data = response.json()

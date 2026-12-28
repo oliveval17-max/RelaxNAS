@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .dsm_client import SHARE_API, DsmClient, DsmError
+from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
 from .inventory import SESSION_ERRORS, SHARE_ADDITIONAL
 
 # Lettres (accents compris), chiffres, espace, point, tiret, tiret bas ; 32 caractères au plus.
@@ -46,6 +47,7 @@ class FolderChange:
     read_back: Any = None
     error: str = ""
     rights: dict[str, dict[str, str]] = field(default_factory=dict)  # relus après création
+    undo: bool = False  # retour arrière : si l'état voulu est déjà en place, rien à faire
 
     def label(self) -> str:
         if self.action == "create":
@@ -120,6 +122,12 @@ def _comparable(f: Folder) -> tuple:
             f.hidden)
 
 
+def _same(a: Folder | None, b: Folder | None) -> bool:
+    if a is None or b is None:
+        return a is b
+    return _comparable(a) == _comparable(b)
+
+
 # ------------------------------------------------------------------ NAS
 
 def read_folder(client: DsmClient, name: str) -> Folder | None:
@@ -150,25 +158,24 @@ def apply_folder_changes(client: DsmClient, changes: list[FolderChange],
     for index, change in enumerate(changes):
         try:
             now = read_folder(client, change.name)
-            if (now is None) != (change.before is None) or (
-                    now is not None and _comparable(now) != _comparable(change.before)):
+        except Exception as exc:  # noqa: BLE001 — rien n'est encore envoyé
+            change.status, change.error = "échec", message(exc)
+        else:
+            if change.undo and _same(now, change.after):
+                change.status, change.read_back, change.error = "appliqué", now, ALREADY
+            elif not _same(now, change.before):
                 change.status, change.read_back = "échec", now
                 change.error = ("le dossier existe déjà" if change.action == "create" else
                                 "changé dans DSM depuis la lecture") + " : relis le NAS, puis recommence"
             else:
-                _send(client, change)
-                change.read_back = read_folder(client, change.name)
-                ok = change.read_back is not None and _comparable(change.read_back) == _comparable(change.after)
-                change.status = "appliqué" if ok else "différent"
+                change.status, change.read_back, change.error = send_and_check(
+                    lambda: _send(client, change), lambda: read_folder(client, change.name),
+                    lambda v: _same(v, change.after), lambda v: _same(v, change.before))
                 if change.action == "create" and change.read_back is not None:
                     try:
                         change.rights = read_rights(client, change.name)
-                    except DsmError:
+                    except Exception:  # noqa: BLE001 — le dossier est créé, seule la lecture manque
                         change.rights = {}
-        except DsmError as exc:
-            change.status, change.error = "échec", str(exc)
-            if exc.code in SESSION_ERRORS or exc.kind is not None:
-                change.error += " (connexion perdue)"
         say(line(change))
         if change.status != "appliqué":
             for rest in changes[index + 1:]:
@@ -178,12 +185,14 @@ def apply_folder_changes(client: DsmClient, changes: list[FolderChange],
 
 
 def line(change: FolderChange) -> str:
-    mark = {"appliqué": "✓", "différent": "≠", "échec": "✗", "non tenté": "·"}.get(change.status, " ")
+    mark = MARKS.get(change.status, " ")
     text = f"{mark} {change.label()}"
     if change.status == "différent":
         text += " (le NAS relit autre chose : vérifie dans DSM)"
-    elif change.status == "échec":
+    elif change.status in ("échec", "incertain"):
         text += f" : {change.error}"
+    elif change.status == "appliqué" and change.error:
+        text += f" ({change.error})"
     elif change.status == "non tenté":
         text += " : non tenté (arrêt après l'écart précédent)"
     return text
@@ -191,8 +200,8 @@ def line(change: FolderChange) -> str:
 
 def rollback_of(changes: list[FolderChange]) -> list[FolderChange]:
     """Un dossier créé n'est jamais supprimé (il reste vide) ; les réglages reviennent."""
-    return [FolderChange("set", c.name, c.after, c.before)
-            for c in reversed(changes) if c.action == "set" and c.status in ("appliqué", "différent")]
+    return [FolderChange("set", c.name, c.read_back or c.after, c.before, undo=True)
+            for c in reversed(changes) if c.action == "set" and c.status in SENT_STATUSES]
 
 
 def save_journal(changes: list[FolderChange], nas: str, action: str, output: Path) -> Path:
