@@ -103,8 +103,8 @@ Trouvés en relisant ce plan avec le code. **Reproduits** sur un NAS simulé, sa
   dossiers. Seule exception, pour ces listes : DSM annonce lui-même `"total": 0`.
 - **À vérifier sur le NAS :** retirer le dernier membre d'un groupe. Résultat attendu :
   « appliqué ». « Incertain » voudrait dire que DSM répond autrement pour un groupe vide.
-- **Reste à faire avec R3 :** `members` dans `essai_comptes.py` prend encore une réponse illisible
-  pour un groupe vide, avant la suppression du groupe d'essai (lu).
+- **Corrigé avec R3 :** les relectures des essais (`essai_comptes.py`, `essai_dossiers.py`) suivent
+  la même règle. Des membres illisibles ne passent plus pour un groupe vide.
 
 ### C. Le journal perdu si la connexion est coupée pendant la déconnexion (avec R1)
 
@@ -129,6 +129,9 @@ Possibles à partir du mercredi 30/12/2026. La 0.4.0a2 n'est publiée qu'après 
    Résultat attendu : « [PROTÉGÉ] », dossier gardé. Faisable dès maintenant ; cela tranche le
    point « critique » de Mistral.
 2. Après correction : même essai avec un fichier dans la corbeille de `RelaxEssai`, puis corbeille vidée.
+   Garder les comptes rendus : ils contiennent les réponses de DSM (voir `requetes-dsm.md`). Si le
+   dossier est gardé alors que tout est vide, c'est la prudence voulue : la règle sera ajustée d'après le
+   compte rendu.
 3. Après correction : droits du groupe `administrators` verrouillés, puis un changement normal et
    son retour arrière sur `RelaxTest`.
 

@@ -220,7 +220,7 @@ Aucune nouvelle fonction. Détail et preuves : `docs/plan-correctif-revue-mistra
 - [x] R1, A, C : statut « incertain », journal toujours écrit, retour arrière qui ne se bloque plus après un écart
 - [x] R4, B : une réponse vide ou inattendue est « illisible », jamais « aucun droit »
 - [x] R2 : droits des groupes `administrators` et `http` verrouillés
-- [ ] R3, D : corbeille non vide, instantanés ou contenu illisible = dossier gardé
+- [x] R3, D : corbeille non vide, instantanés ou contenu illisible = dossier gardé
 - [ ] R5 : le plan nomme les comptes qui perdent l'accès
 - [ ] Essais sur le DS411, puis le DS415+, avant la publication
 

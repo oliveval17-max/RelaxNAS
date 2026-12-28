@@ -134,8 +134,8 @@ suppression** : le code refuse toute autre écriture. À la fin, supprimer le do
 python -m relaxnas 192.168.1.6 --insecure --essai-suppression
 ```
 
-Crée s'il le faut, puis supprime, le dossier `RelaxEssai` (**seulement s'il est vide**, vérifié
-juste avant), le compte `relaxessai` (créé désactivé) et le groupe `relaxgroupe` (**seulement
+Crée s'il le faut, puis supprime, le dossier `RelaxEssai` (**seulement s'il est vide**, corbeille
+et instantanés compris, vérifié juste avant), le compte `relaxessai` (créé désactivé) et le groupe `relaxgroupe` (**seulement
 s'il n'a aucun membre**), en relisant le NAS. Le code refuse toute autre suppression, et
 toujours celle de administrators, users, http, admin, guest et homes.
 
