@@ -1,6 +1,7 @@
 # Plan correctif : revue de Mistral sur la 0.4.0a1
 
-Base examinée : v0.4.0a1, commit `1b067b4`. Rédigé le 27/12/2026.
+Base examinée : v0.4.0a1, commit `1b067b4`. Rédigé le 27/12/2026, complété le 28/12/2026
+(points A à D, décisions D4 à D6).
 **Aucun code n'est modifié à ce stade** : ce document fixe seulement ce qui sera fait.
 
 Niveaux de preuve : **reproduit** (exécuté sur un NAS simulé), **lu** (constaté dans le code),
@@ -12,12 +13,15 @@ Niveaux de preuve : **reproduit** (exécuté sur un NAS simulé), **lu** (consta
 
 | N° | Décision |
 |---|---|
-| D1 | La 0.4.0a2 contient les cinq corrections R1 à R5, ensemble, et aucune nouvelle fonction |
+| D1 | La 0.4.0a2 contient les cinq corrections R1 à R5, ensemble, avec leurs compléments A à D, et aucune nouvelle fonction |
 | D2 | Un dossier dont la corbeille n'est pas vide n'est **pas** vide : RelaxNAS refuse de le supprimer et explique pourquoi |
 | D3 | RelaxNAS regarde seulement si la corbeille est vide. Il ne montre pas son contenu, n'y récupère rien et ne la vide jamais : cela reste à faire dans DSM, par un administrateur |
+| D4 | Même règle pour les instantanés : un dossier qui contient des instantanés (`#snapshot`) n'est pas vide, RelaxNAS refuse de le supprimer (28/12/2026) |
+| D5 | Le projet garde la licence GPLv3, présente dans le dépôt depuis le 12/12/2026 (28/12/2026) |
+| D6 | La connexion 2FA dans l'interface graphique passe avant l'appel à testeurs (28/12/2026) |
 
-D2 change la règle de la feuille de route (« Suppression sans risque »), qui ignore aujourd'hui
-la corbeille. `ROADMAP.md` sera mis à jour au moment de coder.
+D2 et D4 changent la règle de la feuille de route (« Suppression sans risque »), qui ignorait
+la corbeille et les instantanés. `ROADMAP.md` est à jour.
 
 ## Corrections de la 0.4.0a2
 
@@ -77,7 +81,43 @@ la corbeille. `ROADMAP.md` sera mis à jour au moment de coder.
 - **Solution :** une ligne dans le plan, avant d'appliquer, nommant les comptes concernés.
 - **Tests :** la ligne apparaît dans les deux cas, et seulement dans ceux-là.
 
+## Compléments du 28/12/2026
+
+Trouvés en relisant ce plan avec le code. **Reproduits** sur un NAS simulé, sauf mention contraire.
+
+### A. Le retour arrière se bloque après un écart (avec R1)
+
+- **Où :** `rollback_of` dans `apply.py` ; même construction dans `accounts.py` et `folders.py` (lu).
+- **Constat :** le retour arrière commence par le dernier changement. S'il est « différent », le NAS
+  n'a pas l'état attendu : RelaxNAS s'arrête aussitôt, et les changements précédents ne sont pas
+  annulés. Un statut « incertain » aurait le même défaut.
+- **Solution :** partir de l'état relu sur le NAS ; si l'état d'avant est déjà en place, passer au suivant.
+
+### B. Un retrait annoncé « appliqué » alors que la relecture est vide (avec R4)
+
+- **Où :** `rights_matrix` dans `inventory.py`, utilisée par `read_rights`.
+- **Constat :** une réponse vide, ou sans liste `items`, est comprise comme « aucun droit ». Un
+  retrait que le NAS n'a pas fait est alors confirmé à tort.
+- **Solution :** sans liste `items` valide, répondre « illisible ».
+
+### C. Le journal perdu si la connexion est coupée pendant la déconnexion (avec R1)
+
+- **Où :** `logout` dans `dsm_client.py` (reproduit) ; `_run_apply` dans `gui.py` (lu).
+- **Constat :** certaines erreurs réseau ne sont pas traduites en `DsmError`. Pendant la
+  déconnexion, l'une d'elles arrête l'application avant l'écriture du journal.
+- **Solution :** traduire toutes les erreurs réseau dans le client ; la déconnexion n'empêche
+  jamais d'écrire le journal.
+
+### D. Les instantanés ignorés (avec R3)
+
+- **Où :** `folder_files` dans `essai_suppression.py`.
+- **Constat :** `#snapshot` est ignoré, comme `#recycle`. Un dossier qui en contient passe pour vide.
+- **Solution :** D4. **À vérifier sur le NAS :** ce que DSM renvoie pour les instantanés, et si
+  `#snapshot` apparaît quand ils ne sont pas visibles.
+
 ## Essais sur les NAS de test (DS411, puis DS415+)
+
+Possibles à partir du mercredi 30/12/2026. La 0.4.0a2 n'est publiée qu'après ces essais.
 
 1. Créer un sous-dossier **vide** dans `RelaxEssai`, puis lancer `--essai-suppression`.
    Résultat attendu : « [PROTÉGÉ] », dossier gardé. Faisable dès maintenant ; cela tranche le
@@ -105,5 +145,5 @@ R1 et l'accès aux cases d'`administrators` depuis l'interface n'étaient pas si
 
 ## Proposé, pas encore décidé
 
-- Avant l'appel à testeurs : un dossier fixe et visible pour les copies et les journaux.
+- Avant l'installation en double-clic : un dossier fixe et visible pour les copies et les journaux.
 - Ensuite : les suppressions sans risque dans l'interface, déjà prévues dans la feuille de route.
