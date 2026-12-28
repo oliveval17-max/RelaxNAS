@@ -44,6 +44,9 @@ TEST_SHARE = "RelaxTest"
 TEST_ACCOUNT = "relaxtest"
 WRITABLE_SHARES = frozenset({TEST_SHARE})  # essai --essai-ecriture
 WRITE_TARGETS = ("local_user", "local_group")
+# Groupes dont les droits sur les dossiers ne sont jamais modifiés, même sur un dossier autorisé :
+# les administrateurs gardent leur accès, et http est un groupe interne de DSM.
+LOCKED_GROUPS = ("administrators", "http")
 PERMISSION_API = "SYNO.Core.Share.Permission"
 WRITE_FLAGS = {
     "rw": {"is_readonly": False, "is_writable": True, "is_deny": False, "is_custom": False},
@@ -129,6 +132,10 @@ def _one_of(value: Any, allowed: frozenset[str] | set[str]) -> bool:
     return isinstance(value, str) and value in allowed
 
 
+def is_locked_group(name: str) -> bool:
+    return name.strip().lower() in LOCKED_GROUPS
+
+
 def is_allowed_write(api: str, method: str, params: dict[str, Any],
                      shares: frozenset[str] | set[str] = WRITABLE_SHARES) -> bool:
     """Vrai seulement pour UN droit simple, d'un compte ou d'un groupe, sur un dossier autorisé."""
@@ -143,9 +150,14 @@ def is_allowed_write(api: str, method: str, params: dict[str, Any],
             entries = json.loads(entries)
         except ValueError:
             return False
-    return (isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)
-            and isinstance(entries[0].get("name"), str) and entries[0]["name"].strip() != ""
-            and {k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
+    if not (isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)):
+        return False
+    who = entries[0].get("name")
+    if not isinstance(who, str) or who.strip() == "":
+        return False
+    if params["user_group_type"] == "local_group" and is_locked_group(who):
+        return False
+    return ({k: v for k, v in entries[0].items() if k != "name"} in WRITE_FLAGS.values())
 
 
 def _names(value: Any, allow_empty: bool = False) -> list[str] | None:

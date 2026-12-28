@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from .dsm_client import PERMISSION_API, WRITABLE_SHARES, DsmClient, DsmError
+from .dsm_client import PERMISSION_API, WRITABLE_SHARES, DsmClient, DsmError, is_locked_group
 from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
 from .inventory import Inventory
 from .planner import RIGHT_LABELS
@@ -87,6 +87,8 @@ def refusal(change: Change, allowed: frozenset[str] | set[str] = WRITABLE_SHARES
     """Raison pour laquelle ce changement ne sera pas appliqué, ou chaîne vide."""
     if change.share not in allowed:
         return "dossier non autorisé"
+    if change.kind == "groups" and is_locked_group(change.name):
+        return f"groupe {change.name} : à régler dans DSM"
     if "custom" in (change.before, change.after):
         return "droit personnalisé : à changer dans DSM"
     if change.after not in SIMPLE_RIGHTS:

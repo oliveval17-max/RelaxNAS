@@ -755,3 +755,19 @@ def test_gui_unread_folder_is_locked_and_said(root):
     assert app.people_switches["Alice"]["r"].cget("state") == "disabled"
     assert app.people_notes["Alice"].cget("text") == "non lu"
     assert app.people_access["Alice"].cget("text") == ""
+
+
+def test_gui_administrators_rights_are_locked(root):
+    from relaxnas.gui import RelaxNasApp
+
+    app = RelaxNasApp(root)
+    app.load_snapshot(FOLDER_SNAPSHOT)
+    app._on_view("Droits des dossiers")
+    app._select("administrators", "groups")
+    boxes = app.share_switches["Compta"]
+    assert boxes["r"].cget("state") == "disabled" and boxes["rw"].cget("state") == "disabled"
+    assert boxes["rw"].get() == 1  # le droit reste visible
+    assert app.share_notes["Compta"].cget("text") == "géré par DSM"
+    app._select("users", "groups")
+    assert app.share_switches["Compta"]["r"].cget("state") == "normal"
+    assert app.share_notes["Compta"].cget("text") == ""
