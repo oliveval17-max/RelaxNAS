@@ -217,8 +217,8 @@ RelaxNAS ne supprime que ce qui ne fait perdre aucune donnée ; tout le reste se
 ### Version 0.4.0a2 : corrections (plan du 27/12/2026, complété le 28/12/2026)
 
 Aucune nouvelle fonction. Détail et preuves : `docs/plan-correctif-revue-mistral.md`.
-- [ ] R1, A, C : statut « incertain », journal toujours écrit, retour arrière qui ne se bloque plus après un écart
-- [ ] R4, B : une réponse vide ou inattendue est « illisible », jamais « aucun droit »
+- [x] R1, A, C : statut « incertain », journal toujours écrit, retour arrière qui ne se bloque plus après un écart
+- [x] R4, B : une réponse vide ou inattendue est « illisible », jamais « aucun droit »
 - [ ] R2 : droits des groupes `administrators` et `http` verrouillés
 - [ ] R3, D : corbeille non vide, instantanés ou contenu illisible = dossier gardé
 - [ ] R5 : le plan nomme les comptes qui perdent l'accès

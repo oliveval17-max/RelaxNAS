@@ -243,6 +243,8 @@ class FoldersView:
                           "recycle_bin_admin_only": got.recycle_admin_only, "hidden": got.hidden})
             if change.action == "create":
                 for kind in ("users", "groups"):
-                    rights = (change.rights or {}).get(kind, {})
+                    rights = (change.rights or {}).get(kind)
+                    if rights is None:  # non relus : « non lu », jamais « aucun droit »
+                        continue
                     self.current[kind][change.name] = dict(rights)
                     self.desired[kind][change.name] = dict(rights)
