@@ -22,6 +22,7 @@ from .dsm_client import PERMISSION_API, WRITABLE_SHARES, DsmClient, DsmError, is
 from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
 from .inventory import Inventory
 from .planner import RIGHT_LABELS
+from .rights import ORDER, PROTECTED_GROUPS, access
 
 KIND_TARGETS = {"users": "local_user", "groups": "local_group"}
 SECTIONS = {"users": "share_rights", "groups": "share_group_rights"}
@@ -80,6 +81,48 @@ def group_handoffs(changes: list[Change]) -> list[str]:
             lines.append(f"{share} : {'le groupe' if len(groups) == 1 else 'les groupes'} "
                          f"{', '.join(groups)} ne {'donne' if len(groups) == 1 else 'donnent'} plus "
                          f"accès ; droit personnel pour {', '.join(people)}.")
+    return lines
+
+
+def access_losses(changes: list[Change], current: dict[str, dict[str, dict[str, str]]],
+                  memberships: dict[str, list[str]] | None,
+                  disabled: set[str] | frozenset[str] = frozenset(),
+                  groups_read: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    """Qui perdra vraiment un accès si ces changements sont appliqués, une phrase par dossier.
+
+    Calculé sur l'accès réel (droit direct et groupes), pas sur les lignes du plan : un compte
+    désactivé ou un administrateur ne reçoit pas de droit personnel quand un groupe cède la
+    place, et rien d'autre ne le dirait. `groups_read` : groupes dont les membres ont été lus.
+    """
+    lines = []
+    for share in sorted({c.share for c in changes}):
+        here = [c for c in changes if c.share == share]
+        less = [c for c in here if ORDER.get(c.after, 0) < ORDER.get(c.before, 0)]
+        if less and any(share not in current.get(kind, {}) for kind in SECTIONS):
+            lines.append(f"{share} : droits pas tous lus, impossible de dire qui perdra son accès.")
+            continue
+        unknown = sorted({c.name for c in less if c.kind == "groups" and c.name not in groups_read})
+        before = {kind: {share: dict(current.get(kind, {}).get(share, {}))} for kind in SECTIONS}
+        after = {kind: {share: dict(before[kind][share])} for kind in SECTIONS}
+        for c in here:
+            after[c.kind][share][c.name] = c.after
+        users = set(memberships or {}) | set(before["users"][share]) | set(after["users"][share])
+        lost: dict[str, list[str]] = {"": [], "r": []}
+        for user in sorted(users, key=str.lower):
+            groups = (memberships or {}).get(user, [])
+            old = access(user, share, before["users"], before["groups"], groups).right
+            new = access(user, share, after["users"], after["groups"], groups).right
+            if old in ORDER and new in ORDER and ORDER[new] < ORDER[old]:
+                notes = (["désactivé"] if user in disabled else []) + (
+                    ["administrateur"] if any(g in PROTECTED_GROUPS for g in groups) else [])
+                lost[new].append(user + (f" ({', '.join(notes)})" if notes else ""))
+        if lost[""]:
+            lines.append(f"{share} : plus aucun accès pour {', '.join(lost[''])}.")
+        if lost["r"]:
+            lines.append(f"{share} : lecture seule désormais pour {', '.join(lost['r'])}.")
+        if unknown:
+            lines.append(f"{share} : membres non connus pour {', '.join(unknown)} ; d'autres personnes "
+                         "peuvent perdre leur accès.")
     return lines
 
 

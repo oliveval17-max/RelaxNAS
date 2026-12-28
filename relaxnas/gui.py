@@ -28,7 +28,7 @@ from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
 from . import accounts, folders, settings
 from .accounts import AccountChange
 from .folders import FolderChange
-from .apply import (Change, apply_changes, changes_from, group_handoffs, line, refusal,
+from .apply import (Change, access_losses, apply_changes, changes_from, group_handoffs, line, refusal,
                     rollback_of, save_journal)
 from .gui_accounts import AccountsView
 from .gui_folders import FoldersView
@@ -1378,6 +1378,7 @@ class RelaxNasApp(AccountsView, FoldersView):
                 text.insert("end", "\nEn résumé (les autres membres gardent leur accès) :\n")
                 for handoff in handoffs:
                     text.insert("end", f"  {handoff}\n")
+            self._insert_losses(text, changes_from(self.current, self.desired))
         allowed = self._write_section(win, text) if self.var_write.get() and actions else []
         text.configure(state="disabled")
         buttons = ctk.CTkFrame(win, fg_color="transparent")
@@ -1471,6 +1472,15 @@ class RelaxNasApp(AccountsView, FoldersView):
             return
         self.authorized_shares.add(share)
 
+    def _insert_losses(self, text: ctk.CTkTextbox, changes: list[Change]) -> None:
+        """Nomme ceux qui perdront vraiment un accès, avant d'appliquer."""
+        losses = access_losses(changes, self.current, self._memberships(), self.disabled_users,
+                               set(self.snapshot.get("group_members") or {}))
+        if losses:
+            text.tag_config("perte", foreground=WARN)
+            text.insert("end", "\n\nAttention, accès retirés ou réduits :\n", "perte")
+            text.insert("end", "\n".join(f"  {loss}" for loss in losses) + "\n", "perte")
+
     def _write_section(self, win: tk.Misc, text: ctk.CTkTextbox) -> list[Change]:
         """Ajoute au plan ce qui sera appliqué ou ignoré ; renvoie les changements applicables."""
         changes = changes_from(self.current, self.desired)
@@ -1506,7 +1516,10 @@ class RelaxNasApp(AccountsView, FoldersView):
         add_context_menu(box, editable=False)
         box.pack(fill="both", expand=True, padx=20)
         box.insert("end", "\n".join(c.label() for c in changes))
+        if domain_of(changes) == "rights":
+            self._insert_losses(box, changes)  # seulement ce qui sera vraiment appliqué
         box.configure(state="disabled")
+        self.confirm_text = box
 
         checked = tk.BooleanVar(master=win, value=rollback)
         if not rollback:

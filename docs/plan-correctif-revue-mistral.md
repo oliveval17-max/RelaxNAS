@@ -80,6 +80,9 @@ la corbeille et les instantanés. `ROADMAP.md` est à jour.
   n'a pas de droit sur ce dossier.
 - **Solution :** une ligne dans le plan, avant d'appliquer, nommant les comptes concernés.
 - **Tests :** la ligne apparaît dans les deux cas, et seulement dans ceux-là.
+- **Élargi en codant :** la ligne nomme toute personne dont l'accès réel baisse, pas seulement ces
+  deux cas. Décocher un groupe dans « Par personne » retire l'accès à tous ses membres, et le
+  plan ne le disait pas non plus. Elle apparaît aussi dans la fenêtre de confirmation.
 
 ## Compléments du 28/12/2026
 

@@ -771,3 +771,29 @@ def test_gui_administrators_rights_are_locked(root):
     app._select("users", "groups")
     assert app.share_switches["Compta"]["r"].cget("state") == "normal"
     assert app.share_notes["Compta"].cget("text") == ""
+
+
+def test_gui_plan_and_confirmation_name_who_loses_access(root):
+    from relaxnas import gui
+
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(dict(FOLDER_SNAPSHOT, users={"users": [
+        {"name": "Alice"}, {"name": "Gerant"}, {"name": "Bob", "expired": "now"}]}))
+    app._on_view("Droits des dossiers")
+    app._select_folder("Compta")
+    app.people_switches["Alice"]["r"].deselect()
+    app._on_person_toggle("Alice", "r")
+    app.endpoint = {"host": "nas", "port": 5001, "scheme": "https", "verify": False, "account": "Gerant"}
+    expected = "Compta : plus aucun accès pour Alice, Bob (désactivé)."
+
+    app._show_plan()
+    root.update()
+
+    def walk(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from walk(child)
+
+    assert any(expected in w.get("1.0", "end") for w in walk(root) if isinstance(w, gui.ctk.CTkTextbox))
+    app._confirm_apply(gui.changes_from(app.current, app.desired), "application")
+    assert expected in app.confirm_text.get("1.0", "end")
