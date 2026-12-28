@@ -2,6 +2,8 @@
 
 import pytest
 
+from relaxnas.dossier import files_dir
+
 USERS = [{"name": "admin", "expired": "now"}, {"name": "pierre", "expired": "normal"}]
 SNAPSHOT = {
     "dsm_info": {"hostname": "nas", "model": "DS411", "version_string": "DSM 6.2.4"},
@@ -319,7 +321,7 @@ def test_gui_write_mode_applies_only_on_test_share(root, monkeypatch, tmp_path):
     assert nas.rights[("RelaxTest", "local_user", "pierre")] == "rw"
     assert app.current["users"]["RelaxTest"]["pierre"] == "rw"
     assert app.current["users"]["Photos"]["pierre"] == "r"  # jamais touché
-    assert list(tmp_path.glob("relaxnas_journal_*.json")) and list(tmp_path.glob("relaxnas_snapshot_*.json"))
+    assert list(files_dir().glob("relaxnas_journal_*.json")) and list(files_dir().glob("relaxnas_snapshot_*.json"))
 
 
 def test_gui_shows_real_access_through_groups(root):
@@ -721,7 +723,7 @@ def test_gui_uncertain_change_keeps_journal_and_offers_rollback(root, monkeypatc
     app._run_apply(changes, "application", "secret", gui.ctk.CTkToplevel(root))
     root.update()
 
-    journal = json.loads(next(tmp_path.glob("relaxnas_journal_*.json")).read_text("utf-8"))
+    journal = json.loads(next(files_dir().glob("relaxnas_journal_*.json")).read_text("utf-8"))
     assert journal["changes"][0]["status"] == "incertain"
 
     def walk(widget):
@@ -797,3 +799,29 @@ def test_gui_plan_and_confirmation_name_who_loses_access(root):
     assert any(expected in w.get("1.0", "end") for w in walk(root) if isinstance(w, gui.ctk.CTkTextbox))
     app._confirm_apply(gui.changes_from(app.current, app.desired), "application")
     assert expected in app.confirm_text.get("1.0", "end")
+
+
+def test_gui_sends_nothing_if_the_copy_cannot_be_saved(root, monkeypatch, tmp_path):
+    """Pas de copie de l'état avant : rien n'est envoyé au NAS, et l'écran dit pourquoi."""
+    from relaxnas import gui
+    from relaxnas.apply import Change
+    from tests.test_apply import Nas
+    from tests.test_dossier import blocked
+
+    blocked(monkeypatch, tmp_path)
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(SNAPSHOT)
+    app.endpoint = {"host": "nas", "port": 5001, "scheme": "https", "verify": False, "account": "bob"}
+    nas = Nas({("RelaxTest", "local_user", "pierre"): ""})
+    nas.api_info = lambda names: {}
+    nas.login = lambda account, password: None
+    monkeypatch.setattr(gui, "DsmClient", lambda *a, **kw: nas)
+    shown = []
+    monkeypatch.setattr(app, "_on_applied", lambda changes, action, error, *rest: shown.append(str(error)))
+    app._run_apply([Change("RelaxTest", "users", "pierre", "", "rw")], "application", "secret", None)
+    root.update()
+    assert nas.sent == [] and "rien n'a été modifié" in shown[0]
+    errors = []
+    monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text: errors.append(title))
+    app._save_json()
+    assert errors == ["Copie non enregistrée"]

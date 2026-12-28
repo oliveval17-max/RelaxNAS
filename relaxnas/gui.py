@@ -25,7 +25,7 @@ import customtkinter as ctk
 from . import verified
 from .audit import SYSTEM_GROUPS, STATUS_LABELS, by_category, count_by_status, run_audit
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
-from . import accounts, folders, settings
+from . import accounts, dossier, folders, settings
 from .accounts import AccountChange
 from .folders import FolderChange
 from .apply import (Change, access_losses, apply_changes, changes_from, group_handoffs, line, refusal,
@@ -1578,7 +1578,11 @@ class RelaxNasApp(AccountsView, FoldersView):
             client.api_info(API_NAMES)
             client.login(ep["account"], password)
             if action == "application":
-                before = save_snapshot(self.snapshot, Path("."))
+                try:
+                    before = save_snapshot(self.snapshot, dossier.ready())
+                except OSError as exc:
+                    raise DsmError("La copie de l'état avant n'a pas pu être enregistrée dans "
+                                   f"{dossier.files_dir()} : rien n'a été modifié ({exc}).") from exc
             if domain == "accounts":
                 accounts.apply_account_changes(client, changes, ep["account"], self._admins())
             elif domain == "folders":
@@ -1599,7 +1603,7 @@ class RelaxNasApp(AccountsView, FoldersView):
             nas = f"{info.get('hostname', ep['host'])} · {info.get('model', '')}"
             try:
                 journal = {"accounts": accounts.save_journal, "folders": folders.save_journal,
-                           "rights": save_journal}[domain](changes, nas, action, Path("."))
+                           "rights": save_journal}[domain](changes, nas, action, dossier.ready())
             except (OSError, TypeError, ValueError) as exc:
                 if error is None:
                     error = DsmError(f"Le journal n'a pas pu être enregistré : {exc}")
@@ -1679,15 +1683,33 @@ class RelaxNasApp(AccountsView, FoldersView):
         buttons = ctk.CTkFrame(res, fg_color="transparent")
         buttons.pack(fill="x", padx=20, pady=(8, 16))
         self._secondary(buttons, "Fermer", res.destroy, width=120).pack(side="right")
+        if before is not None or journal is not None:
+            tip(self._secondary(buttons, "Ouvrir le dossier", self._open_files, width=150),
+                "Le dossier où RelaxNAS range les copies et les journaux, toujours le même.").pack(side="left")
         if action == "application" and back:
             tip(self._primary(buttons, "Revenir en arrière",
                               lambda: self._confirm_apply(back, "retour arrière", res), width=180),
                 "Remet les droits d'avant, un par un, avec relecture.").pack(side="right", padx=(0, 8))
         res.after(100, res.lift)
 
+    def _files_dir(self) -> str:
+        try:
+            return str(dossier.ready())
+        except OSError:
+            return str(Path.home())
+
+    def _open_files(self) -> None:
+        if not dossier.open_dir(dossier.files_dir()):
+            messagebox.showinfo("Dossier des copies", f"Le dossier est ici :\n{dossier.files_dir()}")
+
     def _save_json(self) -> None:
         self.snapshot["security_report"] = [f.to_dict() for f in self.findings]
-        path = save_snapshot(self.snapshot, Path("."))
+        try:
+            path = save_snapshot(self.snapshot, dossier.ready())
+        except OSError as exc:
+            messagebox.showerror("Copie non enregistrée",
+                                 f"Impossible d'écrire dans {dossier.files_dir()} : {exc}")
+            return
         messagebox.showinfo("Copie enregistrée",
                             f"La copie de la configuration est enregistrée ici :\n{path.resolve()}")
 
@@ -1699,7 +1721,8 @@ class RelaxNasApp(AccountsView, FoldersView):
             return
         chosen = filedialog.asksaveasfilename(
             parent=self.root, title="Enregistrer le rapport", defaultextension=".pdf",
-            filetypes=[("Document PDF", "*.pdf")], initialfile=report_filename(self.snapshot))
+            filetypes=[("Document PDF", "*.pdf")], initialfile=report_filename(self.snapshot),
+            initialdir=self._files_dir())
         if not chosen:
             return
         try:

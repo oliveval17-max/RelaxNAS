@@ -10,7 +10,7 @@ from pathlib import Path
 
 import urllib3
 
-from . import verified
+from . import dossier, verified
 from .audit import count_by_status, format_report, run_audit
 from .textes import MISSING_PDF, resume_bilan
 from .connect import WRONG_PASSWORD, LoginGuard, find_nas, parse_address
@@ -108,13 +108,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--output",
         "-o",
         type=Path,
-        default=Path("."),
-        help="Dossier où enregistrer la copie et le rapport (défaut : dossier courant)",
+        default=None,
+        help=f"Dossier où enregistrer les fichiers (défaut : « {dossier.NAME} », dans ton dossier personnel)",
     )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> int:
+    if not args.gui and args.output is None and (args.host or args.rapport):
+        try:
+            args.output = dossier.ready()
+        except OSError as exc:  # avant toute connexion : rien n'est fait sans pouvoir l'enregistrer
+            print(f"[ERREUR] Dossier {dossier.files_dir()} impossible à créer : {exc}. "
+                  "Choisis-en un autre avec --output.", file=sys.stderr)
+            return 2
     if args.gui:
         from .gui import run_gui
 
