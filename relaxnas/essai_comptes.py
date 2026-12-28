@@ -16,7 +16,7 @@ from typing import Any, Callable
 from .dsm_client import (ESSAI_GROUP, ESSAI_USER, GROUP_API, MEMBER_API, USER_API, USER_GROUP_API,
                          DsmClient, DsmError)
 from .errors import USER_ERRORS
-from .inventory import API_NAMES, SESSION_ERRORS
+from .inventory import API_NAMES, SESSION_ERRORS, listed
 
 # Lot d'abord (forme de l'interface DSM), requête directe en secours.
 TRANSPORTS = ("compound", "post")
@@ -56,6 +56,7 @@ class Result:
     steps: list[Step] = field(default_factory=list)
     left_disabled: bool | None = None
     stopped: str = ""
+    seen: dict[str, Any] = field(default_factory=dict)  # réponses brutes à relever (essai des suppressions)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -106,7 +107,7 @@ def user_set(fields: dict[str, Any]) -> list[Variant]:
 def read_user(client: DsmClient) -> dict[str, Any] | None:
     data = client.call(USER_API, "list", version=client.best_version(USER_API, 1) or 1,
                        params={"additional": json.dumps(["email", "description", "expired"])})
-    for user in (data or {}).get("users", []):
+    for user in listed(data, "users"):
         if isinstance(user, dict) and user.get("name") == ESSAI_USER:
             return user
     return None
@@ -120,18 +121,18 @@ def disabled(user: dict[str, Any] | None) -> bool:
 def group_exists(client: DsmClient) -> bool:
     data = client.call(GROUP_API, "list", version=client.best_version(GROUP_API, 1) or 1)
     return any(isinstance(g, dict) and g.get("name") == ESSAI_GROUP
-               for g in (data or {}).get("groups", []))
+               for g in listed(data, "groups"))
 
 
 def members(client: DsmClient) -> list[str]:
     data = client.call(MEMBER_API, "list", version=client.best_version(MEMBER_API, 1) or 1,
                        params={"group": ESSAI_GROUP, "offset": 0, "limit": -1})
-    return [u.get("name") if isinstance(u, dict) else str(u) for u in (data or {}).get("users", [])]
+    return [u.get("name") if isinstance(u, dict) else u for u in listed(data, "users")]
 
 
 def wait_members(client: DsmClient, wanted: bool, tries: int = 6, pause: float = 1.0) -> bool:
     """La forme « groupes du compte » est traitée en tâche de fond par DSM : on relit quelques fois."""
-    inside = ESSAI_USER in members(client)
+    inside = ESSAI_USER in members(client)  # DsmError si illisible : jamais « pas membre » à tort
     for _ in range(tries - 1):
         if inside == wanted:
             break
@@ -220,10 +221,16 @@ def run_accounts_test(client: DsmClient, password: str, say: Callable[[str], Non
         if not has_group:
             s.note = "groupe d'essai absent"
         elif send(client, variants, s):
-            inside = wait_members(client, wanted)
-            s.ok = inside == wanted
-            if not s.ok:
-                s.note = "« membre »" if inside else "« pas membre »"
+            try:
+                inside = wait_members(client, wanted)
+            except DsmError as exc:
+                if exc.code in SESSION_ERRORS or exc.kind is not None:
+                    raise
+                s.note = "« membres illisibles »"
+            else:
+                s.ok = inside == wanted
+                if not s.ok:
+                    s.note = "« membre »" if inside else "« pas membre »"
         done(s)
 
     # 6 et 7. Activer puis désactiver.

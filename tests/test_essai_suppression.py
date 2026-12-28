@@ -5,7 +5,7 @@ import json
 import pytest
 
 from relaxnas.dsm_client import DsmClient, ReadOnlyViolation, check_read_only, is_allowed_delete
-from relaxnas.essai_suppression import run_deletion_test
+from relaxnas.essai_suppression import SNAPSHOT_API, run_deletion_test, why_not_empty
 
 D = {"shares": frozenset({"RelaxEssai"}), "users": frozenset({"relaxessai"}),
      "groups": frozenset({"relaxgroupe"})}
@@ -19,13 +19,18 @@ class Response:
         return self.payload
 
 
+class Raw(tuple):
+    """Réponse brute, telle quelle : Raw([valeur])."""
+
+
 class FakeNas(DsmClient):
     def __init__(self, files=(), accept=("compound", "post"), members=()):
         super().__init__("nas", scheme="https", verify=False)
         self.shares = {"Photos": {"name": "Photos", "vol_path": "/volume1"}}
         self.users = {"admin": {"name": "admin"}}
         self.groups = {"administrators": [], "users": []}
-        self.files, self.accept, self.extra_members = list(files), accept, list(members)
+        self.tree = {"/RelaxEssai": ["#recycle", "@eaDir", *files], "/RelaxEssai/#recycle": ["@eaDir"]}
+        self.accept, self.extra_members = accept, list(members)
         self.sent = []
         self._api_cache = {a: {"maxVersion": 1, "minVersion": 1, "path": "entry.cgi"} for a in (
             "SYNO.Core.Share", "SYNO.Core.User", "SYNO.Core.Group", "SYNO.Core.Group.Member",
@@ -39,7 +44,11 @@ class FakeNas(DsmClient):
         if api == "SYNO.DSM.Info":
             data = {"model": "DS411", "version_string": "DSM 6.2.4"}
         elif api == "SYNO.FileStation.List":
-            data = {"files": [{"name": n} for n in ["#recycle", *self.files]]}
+            answer = self.tree.get(params["folder_path"], 408)
+            if isinstance(answer, int):
+                return Response({"success": False, "error": {"code": answer}})
+            data = {"files": [n if isinstance(n, dict) else {"name": n} for n in answer]} \
+                if isinstance(answer, (list, tuple)) and not isinstance(answer, Raw) else answer[0]
         elif method == "list":
             if api == "SYNO.Core.Share":
                 data = {"shares": list(self.shares.values())}
@@ -135,3 +144,90 @@ def test_delete_guard_needs_explicit_permission():
     assert not is_allowed_delete("SYNO.Core.Share", "delete", ok, {})
     with pytest.raises(ReadOnlyViolation):  # client sans autorisation de suppression
         DsmClient("nas", write_enabled=True).call("SYNO.Core.Share", "delete", version=1, params=ok)
+
+
+def kept(nas):
+    """Lance l'essai : le dossier doit être gardé ; renvoie l'explication affichée."""
+    result = run_deletion_test(nas, "pw", say=lambda _: None, pause=0)
+    assert "RelaxEssai" in nas.shares and result.steps[1].protected
+    assert not any(a == "SYNO.Core.Share" and m == "delete" for _, a, m, _ in nas.sent)
+    return result.steps[1].note
+
+
+BAD = [Raw([v]) for v in (None, {}, [], {"files": None}, {"files": {}}, {"files": ["a"]}, {"total": 0})]
+
+
+@pytest.mark.parametrize("path", ["/RelaxEssai", "/RelaxEssai/#recycle", "/RelaxEssai/#snapshot"])
+@pytest.mark.parametrize("answer", [*BAD, 105, 407], ids=repr)
+def test_unreadable_content_keeps_the_folder(path, answer):
+    nas = FakeNas()
+    nas.tree[path] = answer
+    assert "lecture impossible" in kept(nas)
+
+
+def test_empty_subfolder_keeps_the_folder():
+    assert "contient 1 élément (vide)" in kept(FakeNas(files=[{"name": "vide", "isdir": True}]))
+
+
+@pytest.mark.parametrize("listed_in_folder", [True, False])
+def test_recycle_bin_with_a_file_keeps_the_folder(listed_in_folder):
+    nas = FakeNas()
+    nas.tree["/RelaxEssai"] = ["#recycle"] if listed_in_folder else []
+    nas.tree["/RelaxEssai/#recycle"] = ["ancien.txt"]
+    assert "corbeille non vide (ancien.txt)" in kept(nas)
+
+
+def test_visible_snapshots_keep_the_folder():
+    nas = FakeNas(files=["#snapshot"])
+    nas.tree["/RelaxEssai/#snapshot"] = ["GMT-2026.12.28"]
+    assert "contient des instantanés" in kept(nas)
+
+
+def test_folder_missing_while_shown_is_not_empty():
+    nas = FakeNas()
+    del nas.tree["/RelaxEssai/#recycle"]
+    assert "corbeille : lecture impossible" in kept(nas)
+    nas = FakeNas()
+    del nas.tree["/RelaxEssai"]
+    assert "contenu illisible" in kept(nas)
+
+
+@pytest.mark.parametrize("answer,reason", [
+    ({"snapshots": [{"time": "GMT-2026.12.28"}], "total": 1}, "contient 1 instantané"),
+    ({}, "lecture impossible"), (None, "lecture impossible"), (3300, "lecture impossible"),
+    ({"snapshots": [], "total": 0}, ""), ({"total": 0}, ""),
+])
+def test_hidden_snapshots(answer, reason):
+    """Instantanés non visibles dans le dossier : demandés à DSM, si son API existe."""
+    nas = FakeNas()
+    nas._api_cache[SNAPSHOT_API] = {"maxVersion": 1, "minVersion": 1}
+    real = nas._send
+
+    def send(api, method, version, params, transport, path=None):
+        if api != SNAPSHOT_API:
+            return real(api, method, version, params, transport, path)
+        assert (method, params) == ("list", {"name": "RelaxEssai"})
+        return Response({"success": False, "error": {"code": answer}} if isinstance(answer, int)
+                        else {"success": True, "data": answer})
+
+    nas._send = send
+    if reason:
+        assert reason in kept(nas)
+    else:
+        assert why_not_empty(nas, "RelaxEssai") == ""
+
+
+def test_report_keeps_what_dsm_answered():
+    nas = FakeNas(files=[])
+    seen = run_deletion_test(nas, "pw", say=lambda _: None, pause=0).to_dict()["seen"]
+    assert seen["/RelaxEssai/#recycle"] == {"files": [{"name": "@eaDir"}]}
+    assert seen["/RelaxEssai/#snapshot"]["code"] == 408
+
+
+def test_unreadable_members_keep_the_group():
+    nas = FakeNas()
+    real = nas._send
+    nas._send = lambda api, *a, **k: (Response({"success": True, "data": {}})
+                                      if api == "SYNO.Core.Group.Member" else real(api, *a, **k))
+    result = run_deletion_test(nas, "pw", say=lambda _: None, pause=0)
+    assert "relaxgroupe" in nas.groups and "membres illisibles" in result.steps[-1].note

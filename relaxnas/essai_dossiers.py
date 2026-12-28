@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from .dsm_client import ESSAI_SHARE, SHARE_API, DsmClient, DsmError
 from .essai_comptes import Result, Step
-from .inventory import API_NAMES, SESSION_ERRORS, SHARE_ADDITIONAL
+from .inventory import API_NAMES, SESSION_ERRORS, SHARE_ADDITIONAL, listed
 
 DESCRIPTION = "Dossier d'essai RelaxNAS"
 NEW_DESCRIPTION = "Dossier d'essai RelaxNAS (modifié)"
@@ -26,7 +26,7 @@ def read_share(client: DsmClient) -> dict[str, Any] | None:
         if exc.code in SESSION_ERRORS or exc.kind is not None:
             raise
         data = client.call(SHARE_API, "list", version=version)
-    for share in (data or {}).get("shares", []):
+    for share in listed(data, "shares"):
         if isinstance(share, dict) and share.get("name") == ESSAI_SHARE:
             return share
     return None
@@ -36,7 +36,7 @@ def first_volume(client: DsmClient) -> str | None:
     """Volume du premier dossier partagé existant (on ne devine jamais un volume)."""
     data = client.call(SHARE_API, "list", version=client.best_version(SHARE_API, 1) or 1,
                        params={"additional": SHARE_ADDITIONAL})
-    for share in (data or {}).get("shares", []):
+    for share in listed(data, "shares"):
         vol = share.get("vol_path") if isinstance(share, dict) else None
         if isinstance(vol, str) and vol.startswith("/volume"):
             return vol

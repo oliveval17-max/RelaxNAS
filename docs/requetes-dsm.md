@@ -120,7 +120,7 @@ par le lot (compound), relues sur le NAS.
 
 | Étape | Requête | Paramètres |
 |---|---|---|
-| Dossier vide ? | `SYNO.FileStation.List` `list` v1 | `folder_path: "/RelaxEssai"` (`#recycle`, `@eaDir`, `#snapshot` ignorés) |
+| Dossier vide ? | `SYNO.FileStation.List` `list` v1 | `folder_path: "/RelaxEssai"` (`@eaDir` ignoré ; `#recycle` et `#snapshot` vérifiés à part, voir plus bas) |
 | Supprimer le dossier | `SYNO.Core.Share` `delete` v1 | `name: ["RelaxEssai"]` |
 | Supprimer le compte | `SYNO.Core.User` `delete` v1 | `name: ["relaxessai"]` |
 | Supprimer le groupe | `SYNO.Core.Group` `delete` v1 | `name: ["relaxgroupe"]` |
@@ -134,3 +134,16 @@ avec `set` (name_org = name). Vérifié avec `--essai-dossiers` le même jour.
 `--essai-dossiers` (4/4) et `--essai-suppression` (7/7) réussis avec les mêmes requêtes que
 sur DSM 6. Sur DSM 7, la liste des groupes donne bien leur description, et
 `SYNO.Core.Group` `set` (`name`, `description`) la modifie : vérifié dans DSM.
+
+### Corbeille et instantanés : à relever (28/12/2026)
+
+`--essai-suppression` pose aussi ces questions, en lecture seule, et garde les réponses brutes dans
+son compte rendu (`relaxnas_essai_suppression_*.json`, rubrique `seen`) :
+
+| Question | Requête | Pas encore vérifié sur un NAS |
+|---|---|---|
+| Corbeille vide ? | `SYNO.FileStation.List` `list`, `folder_path: "/RelaxEssai/#recycle"` | ce que contient une corbeille vide |
+| Instantanés visibles ? | la même, avec `/RelaxEssai/#snapshot` | la réponse quand le dossier n'existe pas (code 408 attendu) |
+| Instantanés non visibles ? | `SYNO.Core.Share.Snapshot` `list`, `name` | paramètres et forme de la réponse (`snapshots`, `total`) |
+
+Tant que ce n'est pas relevé, toute réponse différente de celle attendue fait **garder** le dossier.

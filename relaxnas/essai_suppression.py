@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Callable
+from typing import Any, Callable
 
 from .dsm_client import (ESSAI_GROUP, ESSAI_SHARE, ESSAI_USER, GROUP_API, SHARE_API, USER_API,
                          DsmClient, DsmError)
@@ -18,24 +18,85 @@ from .essai_comptes import DESCRIPTION, FLAGS, Result, Step, group_exists, membe
 from .essai_comptes import send as send_account
 from .essai_dossiers import first_volume, read_share
 from .essai_dossiers import send as send_share
-from .inventory import API_NAMES, SESSION_ERRORS
+from .inventory import API_NAMES, SESSION_ERRORS, listed
 from .textes import nb
 
 LIST_API = "SYNO.FileStation.List"
-TECHNICAL = ("#recycle", "@eaDir", "#snapshot")  # créés par DSM, pas des fichiers de l'utilisateur
+# Instantanés d'un dossier. Lecture seule ; réponse PAS ENCORE relevée sur un vrai NAS : tout ce
+# qui n'est pas une liste vide claire fait garder le dossier (voir docs/requetes-dsm.md).
+SNAPSHOT_API = "SYNO.Core.Share.Snapshot"
+RECYCLE, SNAPSHOTS = "#recycle", "#snapshot"
+INDEX = "@eaDir"  # vignettes et index créés par DSM, pas des fichiers de l'utilisateur
+NO_SUCH_FOLDER = 408  # File Station : « No such file or directory »
 
 
-def folder_files(client: DsmClient, share: str) -> list[str] | None:
-    """Fichiers de l'utilisateur dans le dossier (None si illisible : on ne supprime pas)."""
+def _refused(exc: DsmError) -> bool:
+    """Vrai si DSM a répondu « non » (sinon, connexion perdue : on arrête tout)."""
+    return exc.code not in SESSION_ERRORS and exc.kind is None
+
+
+def _names_in(client: DsmClient, path: str, seen: dict[str, Any]) -> list[str] | None:
+    """Noms dans un dossier du NAS ; None s'il n'existe pas ; DsmError s'il est illisible."""
     try:
         data = client.call(LIST_API, "list", version=min(client.best_version(LIST_API, 2) or 1, 2),
-                           params={"folder_path": f"/{share}", "offset": 0, "limit": 50})
+                           params={"folder_path": path, "offset": 0, "limit": 50})
     except DsmError as exc:
-        if exc.code in SESSION_ERRORS or exc.kind is not None:
+        seen[path] = {"erreur": str(exc), "code": exc.code}
+        if exc.code == NO_SUCH_FOLDER:
+            return None
+        raise
+    seen[path] = data
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
+        raise DsmError("réponse illisible du NAS")
+    return [str(f.get("name") or "?") for f in files if f.get("name") != INDEX]
+
+
+def why_not_empty(client: DsmClient, share: str, seen: dict[str, Any] | None = None) -> str:
+    """Raison de garder ce dossier, ou chaîne vide s'il est vraiment vide.
+
+    Vraiment vide : aucun fichier ni sous-dossier, corbeille vide, aucun instantané. Au moindre
+    doute (réponse illisible, refus de DSM), le dossier est gardé. RelaxNAS regarde seulement :
+    il ne vide jamais la corbeille. `seen` reçoit les réponses brutes, pour le compte rendu.
+    """
+    seen = {} if seen is None else seen
+
+    def shown(names: list[str]) -> str:
+        return f"{', '.join(names[:3])}{'…' if len(names) > 3 else ''}"
+
+    what = "contenu"
+    try:
+        inside = _names_in(client, f"/{share}", seen)
+        if inside is None:
+            return "contenu illisible"
+        files = [n for n in inside if n not in (RECYCLE, SNAPSHOTS)]
+        if files:
+            return f"contient {nb(len(files), 'élément')} ({shown(files)})"
+        for name, what, found in ((RECYCLE, "corbeille", "corbeille non vide"),
+                                  (SNAPSHOTS, "instantanés", "contient des instantanés")):
+            # Demandé même s'il n'apparaît pas dans le dossier : DSM peut le masquer.
+            hidden = _names_in(client, f"/{share}/{name}", seen)
+            if hidden is None and name in inside:
+                return f"{what} : lecture impossible"
+            if hidden:
+                return f"{found} ({shown(hidden)})"
+        # Les instantanés peuvent exister sans être visibles dans le dossier.
+        version = client.best_version(SNAPSHOT_API, 1)
+        if version is not None:
+            try:
+                data = client.call(SNAPSHOT_API, "list", version=version, params={"name": share})
+            except DsmError as exc:
+                seen[SNAPSHOT_API] = {"erreur": str(exc), "code": exc.code}
+                raise
+            seen[SNAPSHOT_API] = data
+            count = len(listed(data, "snapshots"))
+            if count:
+                return f"contient {nb(count, 'instantané')}"
+    except DsmError as exc:
+        if not _refused(exc):
             raise
-        return None
-    return [f.get("name", "?") for f in (data or {}).get("files", [])
-            if isinstance(f, dict) and f.get("name") not in TECHNICAL]
+        return f"{what} : lecture impossible ({exc})"
+    return ""
 
 
 def delete(client: DsmClient, api: str, name: str, step: Step) -> bool:
@@ -74,10 +135,11 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
     client.writable_folders = frozenset({ESSAI_SHARE})
     client.writable_users = frozenset({ESSAI_USER})
     client.writable_groups = frozenset({ESSAI_GROUP})
-    client.api_info(API_NAMES)
+    client.api_info([*API_NAMES, SNAPSHOT_API])
     info = client.call("SYNO.DSM.Info", "getinfo", version=client.best_version("SYNO.DSM.Info", 2) or 1)
     result.dsm = f"{(info or {}).get('model', '?')} · {(info or {}).get('version_string', '?')}"
-    result.versions = {api: client.best_version(api, 1) for api in (SHARE_API, USER_API, GROUP_API, LIST_API)}
+    result.versions = {api: client.best_version(api, 1) for api in (SHARE_API, USER_API, GROUP_API, LIST_API,
+                                                                  SNAPSHOT_API)}
     say(f"NAS : {result.dsm}")
 
     def step(label: str) -> Step:
@@ -101,13 +163,10 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
     done(s)
     if s.ok:
         s = step(f"Vérifier que « {ESSAI_SHARE} » est vide")
-        files = folder_files(client, ESSAI_SHARE)
+        reason = why_not_empty(client, ESSAI_SHARE, result.seen)
         s.sent = True
-        s.ok = files == []
-        s.protected = not s.ok
-        s.note = ("vide" if s.ok else "contenu illisible, donc dossier gardé" if files is None
-                  else f"contient {nb(len(files), 'fichier')} ({', '.join(files[:3])}"
-                       f"{'…' if len(files) > 3 else ''}), donc dossier gardé")
+        s.ok, s.protected = not reason, bool(reason)
+        s.note = f"{reason}, donc dossier gardé" if reason else "vide, corbeille et instantanés compris"
         done(s)
         if s.ok:
             s = step(f"Supprimer le dossier vide « {ESSAI_SHARE} »")
@@ -146,8 +205,16 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
     done(s)
     if s.ok:
         s = step(f"Supprimer le groupe vide « {ESSAI_GROUP} »")
-        inside = members(client)
-        if inside:
+        try:
+            inside = members(client)
+        except DsmError as exc:
+            if not _refused(exc):
+                raise
+            inside = None
+        if inside is None:
+            s.protected = True
+            s.note = "membres illisibles, donc groupe gardé"
+        elif inside:
             s.protected = True
             s.note = f"{nb(len(inside), 'membre')} ({', '.join(inside)}), donc groupe gardé"
         else:
