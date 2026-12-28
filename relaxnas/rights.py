@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .dsm_client import is_locked_group
+
 ORDER = {"": 0, "r": 1, "rw": 2}
 
 
@@ -110,7 +112,7 @@ def set_access(share: str, user: str, target: str, user_rights: dict[str, dict[s
     members = members_of(memberships)
     for group in memberships.get(user, []):
         given = groups_here.get(group, "")
-        if group in PROTECTED_GROUPS or ORDER.get(given, 0) <= ORDER[target]:
+        if is_locked_group(group) or ORDER.get(given, 0) <= ORDER[target]:
             continue
         for other in members.get(group, []):
             if other == user or other in skip or any(g in PROTECTED_GROUPS for g in memberships.get(other, [])):

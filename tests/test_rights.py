@@ -89,3 +89,11 @@ def test_refusal_is_never_changed_here():
 
 def test_members_of():
     assert members_of({"a": ["g", "h"], "b": ["g"]}) == {"g": ["a", "b"], "h": ["a"]}
+
+
+def test_removing_someone_never_touches_a_system_group():
+    from relaxnas.rights import set_access
+
+    users, groups = {"Photos": {"bob": "rw"}}, {"Photos": {"http": "r", "famille": "r"}}
+    set_access("Photos", "bob", "", users, groups, {"bob": ["http", "famille"]})
+    assert groups["Photos"] == {"http": "r", "famille": ""}

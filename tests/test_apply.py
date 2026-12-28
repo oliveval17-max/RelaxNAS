@@ -135,3 +135,21 @@ def test_group_handoffs_summary():
                Change("RelaxTest", "groups", "users", "r", ""), Change("Photos", "users", "x", "r", "")]
     assert group_handoffs(changes) == [
         "RelaxTest : le groupe users ne donne plus accès ; droit personnel pour bob, eve."]
+
+
+@pytest.mark.parametrize("group", ["administrators", "http", "Administrators"])
+def test_system_groups_rights_are_never_changed(group):
+    from relaxnas.dsm_client import PERMISSION_API, WRITE_FLAGS, is_allowed_write
+
+    nas = Nas({("RelaxTest", "local_group", group): "rw"})
+    change = Change("RelaxTest", "groups", group, "rw", "")
+    apply_changes(nas, [change])
+    assert change.status == "échec" and "à régler dans DSM" in change.error and nas.sent == []
+    # Dernière barrière : le client refuse aussi, même appelé directement, en liste ou en texte.
+    for transport in ("compound", "post"):
+        with pytest.raises(ReadOnlyViolation):
+            nas.set_share_right("RelaxTest", "local_group", group, "", 1, transport)
+    assert nas.sent == []
+    entry = [{"name": "famille", **WRITE_FLAGS[""]}]
+    assert is_allowed_write(PERMISSION_API, "set", {"name": "RelaxTest", "user_group_type": "local_group",
+                                                    "permissions": entry})

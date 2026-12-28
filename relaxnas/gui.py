@@ -32,7 +32,7 @@ from .apply import (Change, apply_changes, changes_from, group_handoffs, line, r
                     rollback_of, save_journal)
 from .gui_accounts import AccountsView
 from .gui_folders import FoldersView
-from .dsm_client import TEST_SHARE, DsmClient, DsmError
+from .dsm_client import TEST_SHARE, DsmClient, DsmError, is_locked_group
 from .export import save_snapshot
 from .inventory import API_NAMES, Inventory
 from .planner import build_plan, count_changes
@@ -79,6 +79,8 @@ SPECIAL_RIGHTS = {
 # Droits que le NAS n'a pas donnés, ou réponse illisible : jamais affichés « aucun ».
 UNREAD = ("non lu", "Les droits de ce dossier n'ont pas pu être lus sur le NAS. Relis le NAS ; si cela "
                     "continue, regarde-les dans DSM (Dossier partagé → Modifier → Permissions).")
+LOCKED_GROUP = ("géré par DSM", "Les droits de ce groupe ne se changent pas dans RelaxNAS : les "
+                                "administrateurs doivent garder leur accès. À régler dans DSM si besoin.")
 # Ordre d'un débutant : qui (comptes), quoi (dossiers), qui a accès à quoi (droits), vérifier (bilan).
 VIEWS = {"accounts": "Comptes", "folders": "Dossiers", "rights": "Droits des dossiers",
          "security": "Bilan de sécurité"}
@@ -1279,14 +1281,16 @@ class RelaxNasApp(AccountsView, FoldersView):
             right = matrix.get(share, {}).get(self.selected, "") if self.selected else ""
             # « Pas d'accès » et « Personnalisé » se règlent dans DSM : cases verrouillées.
             unread = bool(self.selected) and self._unread(share, self.kind)
-            locked = unread or right in SPECIAL_RIGHTS
+            system = self.kind == "groups" and bool(self.selected) and is_locked_group(self.selected)
+            locked = unread or system or right in SPECIAL_RIGHTS
             for key, box in boxes.items():
                 on = right == "rw" if key == "rw" else right in ("r", "rw")
                 box.select() if on else box.deselect()
                 box.configure(state="normal" if self.selected and not locked else "disabled")
             note = self.share_notes.get(share)
             if note is not None:
-                label, help_text = UNREAD if unread else SPECIAL_RIGHTS.get(right, ("", ""))
+                label, help_text = (UNREAD if unread else SPECIAL_RIGHTS.get(
+                    right, LOCKED_GROUP if system else ("", "")))
                 note.configure(text=label)
                 note._relax_tooltip.text = help_text
         self._sync_access()
