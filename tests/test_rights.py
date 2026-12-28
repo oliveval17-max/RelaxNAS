@@ -97,3 +97,54 @@ def test_removing_someone_never_touches_a_system_group():
     users, groups = {"Photos": {"bob": "rw"}}, {"Photos": {"http": "r", "famille": "r"}}
     set_access("Photos", "bob", "", users, groups, {"bob": ["http", "famille"]})
     assert groups["Photos"] == {"http": "r", "famille": ""}
+
+
+# --- Qui perd un accès : dit dans le plan, avant d'appliquer (R5)
+
+def losses(users, groups, change, skip=frozenset(), memberships=MEMBERS, read=("users", "administrators")):
+    """Phrases du plan après `change(users, groups)` sur les droits de Compta."""
+    from relaxnas.apply import access_losses, changes_from
+
+    current = {"users": users, "groups": groups}
+    desired = {k: {s: dict(m) for s, m in v.items()} for k, v in current.items()}
+    change(desired["users"], desired["groups"])
+    return access_losses(changes_from(current, desired), current, memberships, skip, set(read))
+
+
+def test_losses_name_the_disabled_account_and_the_person_removed():
+    users, groups = matrices()
+    assert losses(users, groups, lambda u, g: set_access(
+        "Compta", "Alice", "", u, g, MEMBERS, skip={"guest"}), {"guest"}) == [
+        "Compta : plus aucun accès pour Alice, guest (désactivé)."]
+
+
+def test_losses_name_an_administrator_only_if_really_concerned():
+    users, groups = {"Compta": {}}, {"Compta": {"users": "r"}}  # administrators sans droit ici
+    remove = lambda u, g: set_access("Compta", "Alice", "", u, g, MEMBERS)  # noqa: E731
+    assert losses(users, groups, remove) == ["Compta : plus aucun accès pour Alice, Gerant (administrateur)."]
+    groups["Compta"]["administrators"] = "rw"
+    assert losses(users, groups, remove) == ["Compta : plus aucun accès pour Alice."]
+
+
+def test_losses_when_a_group_is_unticked():
+    users, groups = {"Compta": {"Bob": "r"}}, {"Compta": {"administrators": "rw", "users": "rw"}}
+    assert losses(users, groups, lambda u, g: g["Compta"].update(users="")) == [
+        "Compta : plus aucun accès pour Alice, Chloe, guest.",
+        "Compta : lecture seule désormais pour Bob."]
+
+
+def test_no_loss_no_line():
+    users, groups = matrices()
+    assert losses(users, groups, lambda u, g: u["Compta"].update(Alice="rw")) == []
+    users = {"Compta": {"Alice": "r"}}  # droit personnel retiré, mais le groupe donne le même accès
+    assert losses(users, groups, lambda u, g: u["Compta"].update(Alice="")) == []
+    assert losses(users, {"Compta": {"vide": "r"}}, lambda u, g: g["Compta"].update(vide=""),
+                  read=("vide",)) == []
+
+
+def test_unknown_members_or_rights_are_said():
+    users, groups = matrices()
+    untick = lambda u, g: g["Compta"].update(users="")  # noqa: E731
+    assert "membres non connus pour users" in losses(users, groups, untick, memberships=None, read=())[0]
+    lines = losses({}, groups, untick)
+    assert lines == ["Compta : droits pas tous lus, impossible de dire qui perdra son accès."]
