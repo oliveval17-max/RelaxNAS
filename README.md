@@ -184,6 +184,7 @@ python -m pytest tests/ -v
 ## Feuille de route
 
 Étapes, bancs de test et avancement : voir [ROADMAP.md](ROADMAP.md).
+Pour reprendre le développement : [docs/REPRISE.md](docs/REPRISE.md).
 
 ## Limites connues
 
