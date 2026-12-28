@@ -690,3 +690,47 @@ def test_rights_view_shows_which_view_is_active(root):
     assert app.lbl_mode.cget("text").startswith("VUE PAR DOSSIER")
     app._select("Alice", "users")  # lien vers la vue par personne
     assert app.lbl_mode.cget("text").startswith("VUE PAR PERSONNE")
+
+
+def test_gui_uncertain_change_keeps_journal_and_offers_rollback(root, monkeypatch, tmp_path):
+    """Réponse perdue, NAS illisible, déconnexion qui échoue : journal écrit, retour proposé."""
+    import json
+
+    import requests
+
+    from relaxnas import gui
+    from relaxnas.apply import Change
+    from tests.test_apply import Nas
+    from tests.test_envoi import break_send
+
+    monkeypatch.chdir(tmp_path)
+    app = gui.RelaxNasApp(root)
+    app.load_snapshot(SNAPSHOT)
+    app.endpoint = {"host": "nas", "port": 5001, "scheme": "https", "verify": False, "account": "bob"}
+    nas = Nas({("RelaxTest", "local_user", "pierre"): ""})
+    nas.api_info = lambda names: {}
+    nas.login = lambda account, password: None
+
+    def logout():
+        raise RuntimeError("déconnexion impossible")
+
+    nas.logout = logout
+    break_send(nas, requests.exceptions.ReadTimeout("trop tard"), reads_ok=False)
+    monkeypatch.setattr(gui, "DsmClient", lambda *a, **kw: nas)
+    changes = [Change("RelaxTest", "users", "pierre", "", "rw")]
+    app._run_apply(changes, "application", "secret", gui.ctk.CTkToplevel(root))
+    root.update()
+
+    journal = json.loads(next(tmp_path.glob("relaxnas_journal_*.json")).read_text("utf-8"))
+    assert journal["changes"][0]["status"] == "incertain"
+
+    def walk(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from walk(child)
+
+    result = [w for w in root.winfo_children() if isinstance(w, gui.ctk.CTkToplevel)][-1]
+    widgets = list(walk(result))
+    assert any(isinstance(w, gui.ctk.CTkButton) and w.cget("text") == "Revenir en arrière" for w in widgets)
+    text = next(w for w in widgets if isinstance(w, gui.ctk.CTkTextbox)).get("1.0", "end")
+    assert "ne sait pas si le NAS l'a appliqué" in text

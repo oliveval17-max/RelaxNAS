@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .dsm_client import GROUP_API, MEMBER_API, USER_API, DsmClient, DsmError
+from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
 from .inventory import SESSION_ERRORS
 
 PROTECTED_GROUP = "administrators"  # jamais touché par RelaxNAS
@@ -56,6 +57,7 @@ class AccountChange:
     status: str = "prévu"
     read_back: Any = None
     error: str = ""
+    undo: bool = False  # retour arrière : si l'état voulu est déjà en place, rien à faire
 
     def label(self) -> str:
         if self.action == "create":
@@ -287,13 +289,17 @@ def _read_back(client: DsmClient, change: AccountChange) -> Any:
 def _unchanged(client: DsmClient, change: AccountChange) -> tuple[bool, Any]:
     """L'état du NAS est-il toujours celui d'avant ce changement ?"""
     now = _read_back(client, change)
+    return _is_before(change, now), now
+
+
+def _is_before(change: AccountChange, value: Any) -> bool:
     if change.action == "create":
-        return now is None, now
+        return value is None
     if change.action == "gcreate":
-        return not now, now
+        return not value
     if change.action in ("field", "gfield"):
-        return now == (change.before or ""), now
-    return now == change.before, now
+        return value == (change.before or "")
+    return value == change.before
 
 
 def _shown(change: AccountChange, value: Any) -> str:
@@ -318,8 +324,10 @@ def _expected(change: AccountChange) -> Any:
     return change.after
 
 
-class _Stop(Exception):
-    """Arrêt avant envoi (état changé ailleurs)."""
+def _already_undone(change: AccountChange, now: Any) -> bool:
+    """Retour arrière : l'état d'avant est-il déjà en place ? (Un compte dont la création
+    était incertaine et qui n'existe pas n'a pas à être désactivé.)"""
+    return change.undo and (now == _expected(change) or (change.action == "enabled" and now is None))
 
 
 def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: str, admins: set[str],
@@ -336,20 +344,19 @@ def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: s
         else:
             try:
                 same, now = _unchanged(client, change)
-                if not same:  # changé dans DSM depuis la lecture : on n'écrase pas
+            except Exception as exc:  # noqa: BLE001 — rien n'est encore envoyé
+                change.status, change.error = "échec", message(exc)
+            else:
+                if _already_undone(change, now):
+                    change.status, change.read_back, change.error = "appliqué", now, ALREADY
+                elif not same:  # changé dans DSM depuis la lecture : on n'écrase pas
                     change.status, change.read_back = "échec", now
                     change.error = (f"changé dans DSM depuis la lecture (le NAS relit "
                                     f"« {_shown(change, now)} ») : relis le NAS, puis recommence")
-                    raise _Stop
-                _send(client, change)
-                change.read_back = _read_back(client, change)
-                change.status = "appliqué" if change.read_back == _expected(change) else "différent"
-            except _Stop:
-                pass
-            except DsmError as exc:
-                change.status, change.error = "échec", str(exc)
-                if exc.code in SESSION_ERRORS or exc.kind is not None:
-                    change.error += " (connexion perdue)"
+                else:
+                    change.status, change.read_back, change.error = send_and_check(
+                        lambda: _send(client, change), lambda: _read_back(client, change),
+                        lambda v: v == _expected(change), lambda v: _is_before(change, v))
         change.password = ""  # n'est plus utile : on l'oublie tout de suite
         say(line(change))
         if change.status != "appliqué":
@@ -361,14 +368,16 @@ def apply_account_changes(client: DsmClient, changes: list[AccountChange], me: s
 
 
 def line(change: AccountChange) -> str:
-    mark = {"appliqué": "✓", "différent": "≠", "échec": "✗", "non tenté": "·"}.get(change.status, " ")
+    mark = MARKS.get(change.status, " ")
     text = f"{mark} {change.label()}"
     if change.status == "différent":
         shown = ("créé, mais pas comme prévu" if isinstance(change.read_back, Account)
                  else _shown(change, change.read_back))
         text += f" (le NAS relit « {shown} »)"
-    elif change.status == "échec":
+    elif change.status in ("échec", "incertain"):
         text += f" : {change.error}"
+    elif change.status == "appliqué" and change.error:
+        text += f" ({change.error})"
     elif change.status == "non tenté":
         text += " : non tenté (arrêt après l'écart précédent)"
     return text
@@ -378,18 +387,20 @@ def rollback_of(changes: list[AccountChange]) -> list[AccountChange]:
     """Changements inverses, dans l'ordre inverse. Un compte créé n'est pas supprimé :
     il est désactivé (à supprimer dans DSM si besoin). Un groupe créé reste aussi."""
     back = []
-    for c in reversed([c for c in changes if c.status in ("appliqué", "différent")]):
+    for c in reversed([c for c in changes if c.status in SENT_STATUSES]):
+        # On part de ce que le NAS a vraiment, s'il a pu être relu.
+        now = c.after if c.read_back is None else c.read_back
         if c.action == "gcreate":
             continue  # jamais supprimé : il reste, vide après le retour arrière des membres
         if c.action == "create":
-            if c.after.enabled:
-                back.append(AccountChange("enabled", c.user, "", True, False))
+            if now.enabled:
+                back.append(AccountChange("enabled", c.user, "", True, False, undo=True))
         elif c.action == "join":
-            back.append(AccountChange("leave", c.user, c.key, True, False))
+            back.append(AccountChange("leave", c.user, c.key, now, False, undo=True))
         elif c.action == "leave":
-            back.append(AccountChange("join", c.user, c.key, False, True))
+            back.append(AccountChange("join", c.user, c.key, now, True, undo=True))
         else:
-            back.append(AccountChange(c.action, c.user, c.key, c.after, c.before))
+            back.append(AccountChange(c.action, c.user, c.key, now, c.before, undo=True))
     return back
 
 

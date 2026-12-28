@@ -1560,15 +1560,19 @@ class RelaxNasApp(AccountsView, FoldersView):
         except Exception as exc:  # noqa: BLE001 — la fenêtre ne doit jamais rester bloquée
             error = DsmError(f"Erreur inattendue : {exc}")
         finally:
-            client.logout()
+            try:
+                client.logout()
+            except Exception:  # noqa: BLE001 — se déconnecter n'empêche jamais d'écrire le journal
+                pass
         if any(c.status != "prévu" for c in changes):
             info = self.snapshot.get("dsm_info", {}) or {}
             nas = f"{info.get('hostname', ep['host'])} · {info.get('model', '')}"
             try:
                 journal = {"accounts": accounts.save_journal, "folders": folders.save_journal,
                            "rights": save_journal}[domain](changes, nas, action, Path("."))
-            except OSError:
-                journal = None
+            except (OSError, TypeError, ValueError) as exc:
+                if error is None:
+                    error = DsmError(f"Le journal n'a pas pu être enregistré : {exc}")
         self.root.after(0, lambda: self._on_applied(changes, action, error, journal, before, win))
 
     def _on_applied(self, changes: list[Change], action: str, error: Exception | None,
@@ -1615,6 +1619,8 @@ class RelaxNasApp(AccountsView, FoldersView):
         box.pack(fill="both", expand=True, padx=20)
         if error is not None:
             box.insert("end", f"{error}\n\n")
+        back = {"accounts": accounts.rollback_of, "folders": folders.rollback_of,
+                "rights": rollback_of}[domain](changes)
         line_of = {"accounts": accounts.line, "folders": folders.line, "rights": line}[domain]
         box.insert("end", "\n".join(line_of(c) for c in changes))
         if domain == "folders" and action == "application" and any(
@@ -1630,6 +1636,11 @@ class RelaxNasApp(AccountsView, FoldersView):
             if any(c.action == "gcreate" and c.status == "appliqué" for c in changes):
                 box.insert("end", "\n\nUn groupe créé n'est jamais supprimé par RelaxNAS : « Revenir "
                                   "en arrière » le vide. Pour le supprimer : DSM → Groupe.")
+        if any(c.status == "incertain" for c in changes):
+            box.insert("end", "\n\n« ? » : le changement est parti, mais RelaxNAS ne sait pas si le "
+                              "NAS l'a appliqué. Vérifie dans DSM ou relis le NAS." +
+                              (" « Revenir en arrière » le vérifie aussi, et ne défait que ce qui a "
+                               "changé." if action == "application" and back else ""))
         if before is not None:
             box.insert("end", f"\n\nCopie de l'état avant : {before.resolve()}")
         if journal is not None:
@@ -1638,8 +1649,6 @@ class RelaxNasApp(AccountsView, FoldersView):
         buttons = ctk.CTkFrame(res, fg_color="transparent")
         buttons.pack(fill="x", padx=20, pady=(8, 16))
         self._secondary(buttons, "Fermer", res.destroy, width=120).pack(side="right")
-        back = {"accounts": accounts.rollback_of, "folders": folders.rollback_of,
-                "rights": rollback_of}[domain](changes)
         if action == "application" and back:
             tip(self._primary(buttons, "Revenir en arrière",
                               lambda: self._confirm_apply(back, "retour arrière", res), width=180),

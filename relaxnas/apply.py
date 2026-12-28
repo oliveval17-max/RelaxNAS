@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .dsm_client import PERMISSION_API, WRITABLE_SHARES, DsmClient, DsmError
-from .inventory import SESSION_ERRORS, Inventory
+from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
+from .inventory import Inventory
 from .planner import RIGHT_LABELS
 
 KIND_TARGETS = {"users": "local_user", "groups": "local_group"}
@@ -34,9 +35,10 @@ class Change:
     name: str
     before: str
     after: str
-    status: str = "prévu"  # prévu, appliqué, différent, échec, non tenté
+    status: str = "prévu"  # prévu, appliqué, différent, incertain, échec, non tenté
     read_back: str | None = None
     error: str = ""
+    undo: bool = False  # retour arrière : si l'état voulu est déjà en place, rien à faire
 
     def label(self) -> str:
         who = self.name if self.kind == "users" else f"groupe {self.name}"
@@ -44,7 +46,9 @@ class Change:
                 f"→ {RIGHT_LABELS.get(self.after, self.after)}")
 
     def reverse(self) -> "Change":
-        return Change(self.share, self.kind, self.name, self.after, self.before)
+        """Changement inverse, à partir de ce que le NAS a vraiment (s'il a pu être relu)."""
+        now = self.after if self.read_back is None else self.read_back
+        return Change(self.share, self.kind, self.name, now, self.before, undo=True)
 
 
 def changes_from(current: dict[str, dict[str, dict[str, str]]],
@@ -115,24 +119,25 @@ def apply_changes(client: DsmClient, changes: list[Change],
         if reason or version is None:
             change.status, change.error = "échec", reason or f"API {PERMISSION_API} absente"
         else:
+            def read(change: Change = change) -> str:
+                return read_rights(client, change.share)[change.kind].get(change.name, "")
+
             try:
-                now = read_rights(client, change.share)[change.kind].get(change.name, "")
-                if now != change.before:  # changé dans DSM depuis la lecture : on n'écrase pas
+                now = read()
+            except Exception as exc:  # noqa: BLE001 — rien n'est encore envoyé
+                change.status, change.error = "échec", message(exc)
+            else:
+                if change.undo and now == change.after:
+                    change.status, change.read_back, change.error = "appliqué", now, ALREADY
+                elif now != change.before:  # changé dans DSM depuis la lecture : on n'écrase pas
                     change.status, change.read_back = "échec", now
                     change.error = (f"changé dans DSM depuis la lecture (le NAS relit "
                                     f"« {RIGHT_LABELS.get(now, now)} ») : relis le NAS, puis recommence")
-                    say(line(change))
-                    for rest in changes[index + 1:]:
-                        rest.status = "non tenté"
-                    break
-                client.set_share_right(change.share, KIND_TARGETS[change.kind], change.name,
-                                       change.after, version)
-                change.read_back = read_rights(client, change.share)[change.kind].get(change.name, "")
-                change.status = "appliqué" if change.read_back == change.after else "différent"
-            except DsmError as exc:
-                change.status, change.error = "échec", str(exc)
-                if exc.code in SESSION_ERRORS or exc.kind is not None:
-                    change.error += " (connexion perdue)"
+                else:
+                    change.status, change.read_back, change.error = send_and_check(
+                        lambda: client.set_share_right(change.share, KIND_TARGETS[change.kind],
+                                                       change.name, change.after, version),
+                        read, lambda v: v == change.after, lambda v: v == change.before)
         say(line(change))
         if change.status != "appliqué":
             for rest in changes[index + 1:]:
@@ -142,20 +147,22 @@ def apply_changes(client: DsmClient, changes: list[Change],
 
 
 def line(change: Change) -> str:
-    mark = {"appliqué": "✓", "différent": "≠", "échec": "✗", "non tenté": "·"}.get(change.status, " ")
+    mark = MARKS.get(change.status, " ")
     text = f"{mark} {change.label()}"
     if change.status == "différent":
         text += f" (le NAS relit « {RIGHT_LABELS.get(change.read_back or '', change.read_back)} »)"
-    elif change.status == "échec":
+    elif change.status in ("échec", "incertain"):
         text += f" : {change.error}"
+    elif change.status == "appliqué" and change.error:
+        text += f" ({change.error})"
     elif change.status == "non tenté":
         text += " : non tenté (arrêt après l'écart précédent)"
     return text
 
 
 def rollback_of(changes: list[Change]) -> list[Change]:
-    """Changements inverses, dans l'ordre inverse, pour ce qui a été envoyé."""
-    sent = [c for c in changes if c.status in ("appliqué", "différent")]
+    """Changements inverses, dans l'ordre inverse, pour ce qui a pu être modifié."""
+    sent = [c for c in changes if c.status in SENT_STATUSES]
     return [c.reverse() for c in reversed(sent)]
 
 
