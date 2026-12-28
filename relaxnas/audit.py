@@ -239,7 +239,7 @@ def check_admin_count(snapshot: dict) -> Finding:
     where = "Panneau de configuration → Groupe → administrators → Modifier → Membres"
     data = (snapshot.get("security") or {}).get("admin_members")
     members = find(data, "users", "members", default=None) if data is not None else None
-    if not isinstance(members, list):
+    if not isinstance(members, list) or not all(isinstance(m, (dict, str)) for m in members):
         return Finding("admin_count", "accounts", "Nombre d'administrateurs", "unknown",
                        "La liste des administrateurs n'a pas pu être lue.", help=help_text, where=where)
     users = _users(snapshot)

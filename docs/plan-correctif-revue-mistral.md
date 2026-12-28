@@ -99,6 +99,12 @@ Trouvés en relisant ce plan avec le code. **Reproduits** sur un NAS simulé, sa
 - **Constat :** une réponse vide, ou sans liste `items`, est comprise comme « aucun droit ». Un
   retrait que le NAS n'a pas fait est alors confirmé à tort.
 - **Solution :** sans liste `items` valide, répondre « illisible ».
+- **Étendu en codant :** même règle pour les listes de comptes, de groupes, de membres et de
+  dossiers. Seule exception, pour ces listes : DSM annonce lui-même `"total": 0`.
+- **À vérifier sur le NAS :** retirer le dernier membre d'un groupe. Résultat attendu :
+  « appliqué ». « Incertain » voudrait dire que DSM répond autrement pour un groupe vide.
+- **Reste à faire avec R3 :** `members` dans `essai_comptes.py` prend encore une réponse illisible
+  pour un groupe vide, avant la suppression du groupe d'essai (lu).
 
 ### C. Le journal perdu si la connexion est coupée pendant la déconnexion (avec R1)
 

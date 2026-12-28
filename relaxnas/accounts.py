@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 from .dsm_client import GROUP_API, MEMBER_API, USER_API, DsmClient, DsmError
 from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
-from .inventory import SESSION_ERRORS
+from .inventory import SESSION_ERRORS, listed
 
 PROTECTED_GROUP = "administrators"  # jamais touché par RelaxNAS
 AUTO_GROUP = "users"  # tout le monde en fait partie : DSM le gère
@@ -223,7 +223,7 @@ def generate_password(length: int = 16) -> str:
 def read_account(client: DsmClient, name: str) -> Account | None:
     data = client.call(USER_API, "list", version=client.best_version(USER_API, 1) or 1,
                        params={"additional": json.dumps(["email", "description", "expired"])})
-    found = accounts_from({"users": data or {}})
+    found = accounts_from({"users": {"users": listed(data, "users")}})
     return found.get(name)
 
 
@@ -236,14 +236,14 @@ def read_group(client: DsmClient, name: str) -> tuple[bool, str | None]:
         if exc.code in SESSION_ERRORS or exc.kind is not None:
             raise
         data = client.call(GROUP_API, "list", version=version)
-    found = groups_from({"groups": data or {}})
+    found = groups_from({"groups": {"groups": listed(data, "groups")}})
     return name in found, found.get(name)
 
 
 def read_members(client: DsmClient, group: str) -> set[str]:
     data = client.call(MEMBER_API, "list", version=client.best_version(MEMBER_API, 1) or 1,
                        params={"group": group, "offset": 0, "limit": -1})
-    return {u.get("name") if isinstance(u, dict) else str(u) for u in (data or {}).get("users", [])}
+    return {u.get("name") if isinstance(u, dict) else u for u in listed(data, "users")}
 
 
 def _send(client: DsmClient, change: AccountChange) -> None:

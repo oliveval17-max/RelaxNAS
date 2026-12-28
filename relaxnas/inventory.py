@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Any, NamedTuple
+from typing import Any, Callable, NamedTuple
 
 from . import __version__
 from .dsm_client import READ_METHODS, DsmClient, DsmError
@@ -121,18 +121,46 @@ class Variant(NamedTuple):
         return f"{api}.{self.method} [v{self.version} {self.transport}] {self.params}"
 
 
+def listed(data: Any, key: str) -> list[Any]:
+    """Liste `key` d'une réponse de DSM. Sans liste valide, la réponse est illisible : DsmError.
+
+    Ne jamais prendre une réponse illisible pour une liste vide (« aucun droit », « aucun
+    membre »…). Seule exception : DSM annonce lui-même zéro élément (« total » à 0).
+    """
+    if isinstance(data, dict):
+        items = data.get(key)
+        if isinstance(items, list) and all(isinstance(i, (dict, str)) for i in items):
+            return items
+        if key not in data and type(data.get("total")) is int and data["total"] == 0:
+            return []
+    raise DsmError(f"réponse illisible du NAS (pas de liste « {key} »)")
+
+
+def right_items(data: Any) -> list[dict[str, Any]]:
+    """Droits d'un dossier, un par compte ou groupe ; DsmError si la réponse est illisible."""
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise DsmError("droits illisibles (réponse inattendue du NAS)")
+    return items
+
+
 def rights_matrix(permissions: dict[str, Any]) -> dict[str, dict[str, str]]:
     """{dossier: réponse DSM} → {dossier: {nom: droit}}.
 
     Droits : "rw" (lecture/écriture), "r" (lecture seule), "deny" (pas d'accès : refus
     qui l'emporte sur les droits des groupes), "custom" (personnalisé : droits fins
     réglés dans DSM, que RelaxNAS ne modifie jamais), "" (aucun droit réglé ici).
+    Un dossier dont la réponse est illisible est absent du résultat, jamais « aucun droit ».
     Champs vérifiés sur DSM 6.2.4 (DS411, 21/12/2026), voir docs/requetes-dsm.md.
     """
     matrix: dict[str, dict[str, str]] = {}
     for share, data in permissions.items():
         names: dict[str, str] = {}
-        for item in (data or {}).get("items", []) or []:
+        try:
+            items = right_items(data)
+        except DsmError:
+            continue
+        for item in items:
             name = item.get("name")
             if not name:
                 continue
@@ -184,8 +212,20 @@ class Inventory:
         method: str,
         params: dict | None = None,
         fallback_params: dict | None = None,
+        key: str | None = None,
     ) -> Any:
-        """Appel simple ; si `fallback_params` est fourni, relance avec eux en cas d'échec."""
+        """Appel simple ; si `fallback_params` est fourni, relance avec eux en cas d'échec.
+
+        Une réponse de forme inattendue est un échec ; `key` : la liste qu'elle doit contenir.
+        """
+        def call(wanted: dict | None) -> Any:
+            data = self.client.call(api, method, version=version, params=wanted)
+            if key is not None:
+                return dict(data, **{key: [i for i in listed(data, key) if isinstance(i, dict)]})
+            if data is not None and not isinstance(data, dict):
+                raise DsmError("réponse inattendue du NAS")
+            return data
+
         if not self.client.has_api(api):
             self.note_warning(section, f"API {api} non disponible sur ce DSM")
             return None
@@ -194,21 +234,23 @@ class Inventory:
             self.note_error(section, f"API {api} introuvable dans SYNO.API.Info")
             return None
         try:
-            return self.client.call(api, method, version=version, params=params)
+            return call(params)
         except DsmError as exc:
             if fallback_params is None or exc.code in SESSION_ERRORS:
                 self.note_error(section, str(exc))
                 return None
             self.note_attempt(f"{api}.{method} {params} : {exc} → relecture simplifiée")
         try:
-            return self.client.call(api, method, version=version, params=fallback_params)
+            return call(fallback_params)
         except DsmError as exc:
             self.note_error(section, str(exc))
             return None
 
-    def try_variants(self, family: str, api: str, variants: list[Variant]) -> Any:
+    def try_variants(self, family: str, api: str, variants: list[Variant],
+                     check: Callable[[Any], Any] | None = None) -> Any:
         """Essaie les variantes dans l'ordre (la gagnante précédente d'abord).
 
+        `check` lève DsmError si la réponse est illisible : on passe à la variante suivante.
         Lève DsmError avec le dernier message si aucune ne passe.
         """
         order = list(range(len(variants)))
@@ -228,6 +270,8 @@ class Inventory:
                     params=variant.params,
                     http_method=variant.transport,
                 )
+                if check is not None:
+                    check(data)
             except DsmError as exc:
                 self.note_attempt(f"{variant.describe(api)} : {exc}")
                 last_error = exc
@@ -252,12 +296,13 @@ class Inventory:
                 "list",
                 params={"additional": USER_ADDITIONAL},
                 fallback_params={},
+                key="users",
             )
             or {}
         )
         self.sections["groups"] = self.probe(  # avec la description, sinon sans (DSM 6.2.4)
             "groups", "SYNO.Core.Group", "list",
-            params={"additional": json.dumps(["description"])}, fallback_params={}) or {}
+            params={"additional": json.dumps(["description"])}, fallback_params={}, key="groups") or {}
         self.sections["shares"] = (
             self.probe(
                 "shares",
@@ -265,6 +310,7 @@ class Inventory:
                 "list",
                 params={"additional": SHARE_ADDITIONAL},
                 fallback_params={},
+                key="shares",
             )
             or {}
         )
@@ -292,11 +338,11 @@ class Inventory:
             if not self.client.has_api(api):
                 continue
             try:
-                data = self.client.call(api, method, version=version) or {}
+                data = self.client.call(api, method, version=version)
             except DsmError as exc:
                 last_error = str(exc)
                 continue
-            if data.get("hostname"):
+            if isinstance(data, dict) and data.get("hostname"):
                 info["hostname"] = data["hostname"]
                 info["hostname_source"] = f"{api}.{method} v{version}"
                 return
@@ -350,7 +396,8 @@ class Inventory:
                     Variant("list", version, full, "get"),
                 ]
                 try:
-                    by_target[target][name] = self.try_variants(f"perm:{target}", api, variants)
+                    by_target[target][name] = self.try_variants(
+                        f"perm:{target}", api, variants, check=right_items)
                 except DsmError as exc:
                     failures.append(f"{name}/{target}: {exc}")
                     if exc.code in SESSION_ERRORS:
@@ -471,15 +518,14 @@ class Inventory:
             try:
                 data = self.client.call(api, "list", version=version,
                                         params={"group": group, "offset": 0, "limit": -1})
+                items = listed(data, "users")
             except DsmError as exc:
                 self.note_warning(f"group_members.{group}", str(exc))
                 if exc.code in SESSION_ERRORS or exc.kind is not None:
                     break
                 continue
-            items = (data or {}).get("users") if isinstance(data, dict) else None
-            if isinstance(items, list):
-                members[group] = [i.get("name") if isinstance(i, dict) else str(i) for i in items
-                                  if (i.get("name") if isinstance(i, dict) else i)]
+            members[group] = [i.get("name") if isinstance(i, dict) else i for i in items
+                              if (i.get("name") if isinstance(i, dict) else i)]
         self.sections["group_members"] = members
 
     def collect_security(self) -> None:

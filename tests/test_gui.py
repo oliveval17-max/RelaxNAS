@@ -734,3 +734,24 @@ def test_gui_uncertain_change_keeps_journal_and_offers_rollback(root, monkeypatc
     assert any(isinstance(w, gui.ctk.CTkButton) and w.cget("text") == "Revenir en arrière" for w in widgets)
     text = next(w for w in widgets if isinstance(w, gui.ctk.CTkTextbox)).get("1.0", "end")
     assert "ne sait pas si le NAS l'a appliqué" in text
+
+
+def test_gui_unread_folder_is_locked_and_said(root):
+    """Droits non lus : cases verrouillées et « non lu », jamais « aucun »."""
+    from relaxnas.gui import RelaxNasApp
+
+    snapshot = dict(FOLDER_SNAPSHOT, share_group_rights={"Compta": {"users": "r"}})  # Photos non lu
+    app = RelaxNasApp(root)
+    app.load_snapshot(snapshot)
+    app._on_view("Droits des dossiers")
+    app._select("users", "groups")
+    assert app.share_switches["Photos"]["r"].cget("state") == "disabled"
+    assert app.share_notes["Photos"].cget("text") == "non lu"
+    assert app.share_switches["Compta"]["r"].cget("state") == "normal"
+    app._select("Alice", "users")
+    assert app.share_access["Photos"].cget("text") == ""  # accès réel inconnu
+    assert app.share_access["Compta"].cget("text") != ""
+    app._select_folder("Photos")
+    assert app.people_switches["Alice"]["r"].cget("state") == "disabled"
+    assert app.people_notes["Alice"].cget("text") == "non lu"
+    assert app.people_access["Alice"].cget("text") == ""

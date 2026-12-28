@@ -548,7 +548,7 @@ def test_share_permissions_stops_on_session_error():
 
     attempted = []
 
-    def fake_try_variants(family, api, variants):
+    def fake_try_variants(family, api, variants, check=None):
         # Récupère le nom du share depuis les params de la première variante
         name = variants[0].params.get("name")
         attempted.append(name)

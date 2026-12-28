@@ -76,6 +76,9 @@ SPECIAL_RIGHTS = {
                "Des droits fins ont été réglés dans DSM (case « Personnalisé »). RelaxNAS ne les "
                "modifie pas, pour ne rien casser : à changer dans DSM si besoin."),
 }
+# Droits que le NAS n'a pas donnés, ou réponse illisible : jamais affichés « aucun ».
+UNREAD = ("non lu", "Les droits de ce dossier n'ont pas pu être lus sur le NAS. Relis le NAS ; si cela "
+                    "continue, regarde-les dans DSM (Dossier partagé → Modifier → Permissions).")
 # Ordre d'un débutant : qui (comptes), quoi (dossiers), qui a accès à quoi (droits), vérifier (bilan).
 VIEWS = {"accounts": "Comptes", "folders": "Dossiers", "rights": "Droits des dossiers",
          "security": "Bilan de sécurité"}
@@ -1112,6 +1115,10 @@ class RelaxNasApp(AccountsView, FoldersView):
         self.col_labels[0].configure(text="PERSONNE")
         self._build_people_rows()
 
+    def _unread(self, share: str, *kinds: str) -> bool:
+        """Vrai si les droits de ce dossier n'ont pas été lus (comptes, groupes ou les deux)."""
+        return any(share not in self.current[kind] for kind in kinds)
+
     # ----------------------------------------------------------- vue par dossier
 
     def _memberships(self) -> dict[str, list[str]] | None:
@@ -1168,11 +1175,12 @@ class RelaxNasApp(AccountsView, FoldersView):
     def _sync_people(self) -> None:
         memberships = self._memberships()
         share = self.folder
+        unread = self._unread(share, "users", "groups")
         for user, boxes in getattr(self, "people_switches", {}).items():
             item = access(user, share, self.desired["users"], self.desired["groups"],
                           (memberships or {}).get(user, []))
             admin = memberships is not None and self._is_admin(user, memberships)
-            locked = memberships is None or admin or item.right in SPECIAL_RIGHTS
+            locked = memberships is None or unread or admin or item.right in SPECIAL_RIGHTS
             for key, box in boxes.items():
                 on = item.right == "rw" if key == "rw" else item.right in ("r", "rw")
                 box.select() if on else box.deselect()
@@ -1185,12 +1193,15 @@ class RelaxNasApp(AccountsView, FoldersView):
                 note.configure(text=label, text_color=FG_MUTED)
                 note._relax_tooltip.text = ("Les administrateurs gardent toujours l'accès : leurs "
                                             "droits se règlent dans DSM.")
+            elif unread:
+                note.configure(text=UNREAD[0], text_color=WARN)
+                note._relax_tooltip.text = UNREAD[1]
             elif item.right in SPECIAL_RIGHTS:
                 label, help_text = SPECIAL_RIGHTS[item.right]
                 note.configure(text=label, text_color=WARN)
                 note._relax_tooltip.text = help_text
             real = self.people_access[user]
-            real.configure(text=describe(item) if memberships is not None else "",
+            real.configure(text=describe(item) if memberships is not None and not unread else "",
                            text_color=WARN if item.from_groups and not admin else FG_DIM)
 
     def _on_person_toggle(self, user: str, key: str) -> None:
@@ -1267,14 +1278,15 @@ class RelaxNasApp(AccountsView, FoldersView):
         for share, boxes in self.share_switches.items():
             right = matrix.get(share, {}).get(self.selected, "") if self.selected else ""
             # « Pas d'accès » et « Personnalisé » se règlent dans DSM : cases verrouillées.
-            locked = right in SPECIAL_RIGHTS
+            unread = bool(self.selected) and self._unread(share, self.kind)
+            locked = unread or right in SPECIAL_RIGHTS
             for key, box in boxes.items():
                 on = right == "rw" if key == "rw" else right in ("r", "rw")
                 box.select() if on else box.deselect()
                 box.configure(state="normal" if self.selected and not locked else "disabled")
             note = self.share_notes.get(share)
             if note is not None:
-                label, help_text = SPECIAL_RIGHTS.get(right, ("", ""))
+                label, help_text = UNREAD if unread else SPECIAL_RIGHTS.get(right, ("", ""))
                 note.configure(text=label)
                 note._relax_tooltip.text = help_text
         self._sync_access()
@@ -1283,7 +1295,8 @@ class RelaxNasApp(AccountsView, FoldersView):
         """Accès réel du compte affiché, droits des groupes compris, d'après les cases cochées."""
         memberships = groups_of(self.snapshot)
         for share, label in self.share_access.items():
-            if self.kind != "users" or not self.selected or memberships is None:
+            if (self.kind != "users" or not self.selected or memberships is None
+                    or self._unread(share, "users", "groups")):
                 label.configure(text="")
                 label._relax_tooltip.text = ""
                 continue

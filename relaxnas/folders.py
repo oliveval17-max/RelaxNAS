@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from .dsm_client import SHARE_API, DsmClient, DsmError
 from .envoi import ALREADY, MARKS, SENT_STATUSES, message, send_and_check
-from .inventory import SESSION_ERRORS, SHARE_ADDITIONAL
+from .inventory import SESSION_ERRORS, SHARE_ADDITIONAL, listed
 
 # Lettres (accents compris), chiffres, espace, point, tiret, tiret bas ; 32 caractères au plus.
 NAME_RE = re.compile(r"^[^\W_][\w .-]{0,31}$")
@@ -138,7 +138,7 @@ def read_folder(client: DsmClient, name: str) -> Folder | None:
         if exc.code in SESSION_ERRORS or exc.kind is not None:
             raise
         data = client.call(SHARE_API, "list", version=version)
-    return folders_from({"shares": data or {}}).get(name)
+    return folders_from({"shares": {"shares": listed(data, "shares")}}).get(name)
 
 
 def _send(client: DsmClient, change: FolderChange) -> None:
