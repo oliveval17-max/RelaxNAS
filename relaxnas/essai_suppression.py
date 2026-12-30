@@ -27,6 +27,9 @@ LIST_API = "SYNO.FileStation.List"
 SNAPSHOT_API = "SYNO.Core.Share.Snapshot"
 RECYCLE, SNAPSHOTS = "#recycle", "#snapshot"
 INDEX = "@eaDir"  # vignettes et index créés par DSM, pas des fichiers de l'utilisateur
+# Affichage de la corbeille. Reste après « Vider la corbeille » (DS411, DSM 6.2.4, 30/12/2026).
+# Ignoré seulement dans #recycle, et seulement si DSM dit que c'est un fichier.
+RECYCLE_ICON = "desktop.ini"
 NO_SUCH_FOLDER = 408  # File Station : « No such file or directory »
 
 
@@ -49,7 +52,9 @@ def _names_in(client: DsmClient, path: str, seen: dict[str, Any]) -> list[str] |
     files = data.get("files") if isinstance(data, dict) else None
     if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
         raise DsmError("réponse illisible du NAS")
-    return [str(f.get("name") or "?") for f in files if f.get("name") != INDEX]
+    in_bin = path.endswith(f"/{RECYCLE}")
+    return [str(f.get("name") or "?") for f in files if f.get("name") != INDEX
+            and not (in_bin and f.get("name") == RECYCLE_ICON and f.get("isdir") is False)]
 
 
 def why_not_empty(client: DsmClient, share: str, seen: dict[str, Any] | None = None) -> str:
