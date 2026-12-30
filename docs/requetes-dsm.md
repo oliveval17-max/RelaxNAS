@@ -148,6 +148,7 @@ son compte rendu (`relaxnas_essai_suppression_*.json`, rubrique `seen`) :
 
 Relevé sur le DS411 (DSM 6.2.4 Update 9, 30/12/2026) : après « Vider la corbeille » dans DSM, il reste
 un fichier `desktop.ini` (`isdir: false`) dans `#recycle`. RelaxNAS l'ignore, à cet endroit seulement.
-Un sous-dossier vide apparaît bien dans `files`, avec `isdir: true`.
+Un sous-dossier vide apparaît bien dans `files`, avec `isdir: true`. Sans instantané : `#snapshot`
+répond code 408, et `SYNO.Core.Share.Snapshot` `list` v1 (`name`) répond `{"snapshots": [], "total": 0}`.
 
 Tant que ce n'est pas relevé, toute réponse différente de celle attendue fait **garder** le dossier.
