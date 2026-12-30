@@ -1,6 +1,6 @@
 # Reprendre RelaxNAS : où on en est, quoi faire ensuite
 
-Dernière mise à jour : 28/12/2026. **À lire en premier** pour reprendre le projet, puis à mettre à
+Dernière mise à jour : 30/12/2026. **À lire en premier** pour reprendre le projet, puis à mettre à
 jour à la fin de chaque séance.
 
 - Vue d'ensemble : [ROADMAP.md](../ROADMAP.md)
@@ -10,10 +10,9 @@ jour à la fin de chaque séance.
 ## En bref
 
 - Dernière version publiée : **0.4.0a1**.
-- Toutes les corrections de la **0.4.0a2** sont dans `main`, mais **pas encore essayées sur un vrai
-  NAS**. Le numéro de version est encore 0.4.0a1.
-- **Prochaine action : les essais sur le DS411, puis le DS415+**, possibles à partir du mercredi
-  30/12/2026.
+- Les corrections de la **0.4.0a2** sont **essayées avec succès sur le DS411** (DSM 6.2.4, 30/12/2026),
+  avec un ajustement (PR #69 : `desktop.ini` dans la corbeille). Le numéro de version est encore 0.4.0a1.
+- **Prochaine action : les mêmes essais sur le DS415+** (DSM 7), avec la correction de la PR #69.
 
 ## À faire, dans l'ordre
 
@@ -22,25 +21,30 @@ jour à la fin de chaque séance.
 Se mettre à jour d'abord, sur la branche `main` (pas sur celle de la PR #67) :
 
 ```bash
-git checkout main && git pull
+git checkout main
+git pull
 python -m relaxnas ADRESSE_DU_NAS --insecure --essai-suppression
 ```
 
 Remplacer `python` par `py` sous Windows, ou par `.venv/bin/python` sous Debian et Linux Mint. Rien de
 personnel dans `RelaxEssai` : le compte rendu contient les noms de ses fichiers.
 
-Tout faire sur le DS411, puis sur le DS415+ :
+Fait sur le DS411 le 30/12/2026 ; reste le DS415+ :
 
 | N° | Essai | Résultat attendu | DS411 | DS415+ |
 |---|---|---|---|---|
-| 1 | Créer `RelaxEssai` dans DSM avec sa corbeille, y mettre un sous-dossier **vide**, lancer `--essai-suppression` | « [PROTÉGÉ] », dossier gardé (tranche le point « critique » de Mistral) | [ ] | [ ] |
-| 2 | Retirer le sous-dossier, mettre un fichier dans la **corbeille** de `RelaxEssai`, relancer | « [PROTÉGÉ] », « corbeille non vide » | [ ] | [ ] |
-| 3 | Si le NAS propose les **instantanés** : vider la corbeille, en prendre un de `RelaxEssai`, relancer | « [PROTÉGÉ] », instantané signalé | [ ] | [ ] |
-| 4 | Tout vider (corbeille et instantanés, dans DSM), relancer | dossier supprimé, 7 étapes sur 7 | [ ] | [ ] |
-| 5 | Interface : changer un droit sur `RelaxTest`, vérifier dans DSM, revenir en arrière | « appliqué », puis droit d'avant remis | [ ] | [ ] |
-| 6 | Interface : choisir le groupe `administrators` dans « Droits des dossiers » | cases verrouillées, « géré par DSM » | [ ] | [ ] |
-| 7 | Interface : retirer le **dernier** membre d'un groupe de test | « appliqué » | [ ] | [ ] |
-| 8 | Interface : décocher un groupe sur un dossier, « Voir les changements prévus », ne pas appliquer | les personnes qui perdent l'accès sont nommées | [ ] | [ ] |
+| 1 | Créer `RelaxEssai` dans DSM avec sa corbeille, y mettre un sous-dossier **vide**, lancer `--essai-suppression` | « [PROTÉGÉ] », dossier gardé (tranche le point « critique » de Mistral) | [x] | [ ] |
+| 2 | Retirer le sous-dossier, mettre un fichier dans la **corbeille** de `RelaxEssai`, relancer | « [PROTÉGÉ] », « corbeille non vide » | [x] | [ ] |
+| 3 | Si le NAS propose les **instantanés** : vider la corbeille, en prendre un de `RelaxEssai`, relancer | « [PROTÉGÉ] », instantané signalé | sans objet | [ ] |
+| 4 | Tout vider (corbeille et instantanés, dans DSM), relancer | dossier supprimé, 7 étapes sur 7 | [x] | [ ] |
+| 5 | Interface : changer un droit sur `RelaxTest`, vérifier dans DSM, revenir en arrière | « appliqué », puis droit d'avant remis | [x] | [ ] |
+| 6 | Interface : choisir le groupe `administrators` dans « Droits des dossiers » | cases verrouillées, « géré par DSM » | [x] | [ ] |
+| 7 | Interface : retirer le **dernier** membre d'un groupe de test | « appliqué » | [x] | [ ] |
+| 8 | Interface : décocher un groupe sur un dossier, « Voir les changements prévus », ne pas appliquer | les personnes qui perdent l'accès sont nommées | [x] | [ ] |
+
+Sur le DS411 : essai 3 sans objet (pas d'instantanés sur ce modèle ; DSM répond `total: 0`) ; essai 4
+d'abord « [PROTÉGÉ] » à cause de `desktop.ini`, puis 7 étapes sur 7 avec la PR #69. Les essais 1 et 2 ont
+été faits avant cet ajustement : sur le DS415+, faire les quatre avec la correction.
 
 Si le résultat est différent :
 - **Essai 4, dossier gardé :** la règle est volontairement prudente, car les vraies réponses de DSM ne
@@ -91,6 +95,13 @@ Les suppressions n'iront pas dans la version des premiers testeurs, car elles so
 personnel et non dans « Documents », souvent synchronisé avec OneDrive).
 
 ## Journal
+
+### 30/12/2026
+
+Essais de la 0.4.0a2 sur le DS411 (DSM 6.2.4 Update 9), depuis Windows 11 : 7 sur 7, l'essai 3 étant sans
+objet. Une règle ajustée d'après la réponse du NAS
+([#69](https://github.com/oliveval17-max/RelaxNAS/pull/69)) : après « Vider la corbeille », DSM laisse
+`desktop.ini` dans `#recycle`.
 
 ### 28/12/2026
 

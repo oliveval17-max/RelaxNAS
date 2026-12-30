@@ -177,6 +177,34 @@ def test_recycle_bin_with_a_file_keeps_the_folder(listed_in_folder):
     assert "corbeille non vide (ancien.txt)" in kept(nas)
 
 
+ICON = {"name": "desktop.ini", "isdir": False}
+
+
+def test_emptied_recycle_bin_on_dsm6():
+    """DS411 (DSM 6.2.4) : desktop.ini reste dans la corbeille vidée."""
+    nas = FakeNas()
+    nas.tree["/RelaxEssai/#recycle"] = [ICON]
+    result = run_deletion_test(nas, "pw", say=lambda _: None, pause=0)
+    assert all(s.ok for s in result.steps) and len(result.steps) == 7
+    assert "RelaxEssai" not in nas.shares
+
+
+@pytest.mark.parametrize("inside,shown", [
+    ([ICON, "ancien.txt"], "ancien.txt"),                  # un vrai fichier à côté
+    ([{"name": "desktop.ini", "isdir": True}], "desktop.ini"),  # un dossier qui porte ce nom
+    ([{"name": "desktop.ini"}], "desktop.ini"),            # nature inconnue
+    ([{"name": "Desktop.ini", "isdir": False}], "Desktop.ini"),  # autre nom
+])
+def test_recycle_bin_icon_never_hides_the_rest(inside, shown):
+    nas = FakeNas()
+    nas.tree["/RelaxEssai/#recycle"] = inside
+    assert f"corbeille non vide ({shown})" in kept(nas)
+
+
+def test_desktop_ini_outside_the_recycle_bin_keeps_the_folder():
+    assert "contient 1 élément (desktop.ini)" in kept(FakeNas(files=[ICON]))
+
+
 def test_visible_snapshots_keep_the_folder():
     nas = FakeNas(files=["#snapshot"])
     nas.tree["/RelaxEssai/#snapshot"] = ["GMT-2026.12.28"]
