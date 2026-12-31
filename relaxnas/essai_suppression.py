@@ -22,9 +22,10 @@ from .inventory import API_NAMES, SESSION_ERRORS, listed
 from .textes import nb
 
 LIST_API = "SYNO.FileStation.List"
-# Instantanés d'un dossier. Lecture seule ; réponse PAS ENCORE relevée sur un vrai NAS : tout ce
-# qui n'est pas une liste vide claire fait garder le dossier (voir docs/requetes-dsm.md).
+# Instantanés d'un dossier, en lecture seule. Version 2 obligatoire : la version 1 répond « total 0 »
+# même quand un instantané existe (DS415+, DSM 7.1.1, 31/12/2026 ; voir docs/requetes-dsm.md).
 SNAPSHOT_API = "SYNO.Core.Share.Snapshot"
+SNAPSHOT_VERSION = 2
 RECYCLE, SNAPSHOTS = "#recycle", "#snapshot"
 INDEX = "@eaDir"  # vignettes et index créés par DSM, pas des fichiers de l'utilisateur
 # Affichage de la corbeille. Reste après « Vider la corbeille » (DS411, DSM 6.2.4, 30/12/2026).
@@ -86,8 +87,11 @@ def why_not_empty(client: DsmClient, share: str, seen: dict[str, Any] | None = N
             if hidden:
                 return f"{found} ({shown(hidden)})"
         # Les instantanés peuvent exister sans être visibles dans le dossier.
-        version = client.best_version(SNAPSHOT_API, 1)
+        version = client.best_version(SNAPSHOT_API, SNAPSHOT_VERSION)
         if version is not None:
+            if version != SNAPSHOT_VERSION:
+                seen[SNAPSHOT_API] = {"erreur": f"version {SNAPSHOT_VERSION} absente", "version": version}
+                return f"{what} : lecture impossible (version {SNAPSHOT_VERSION} absente de ce DSM)"
             try:
                 data = client.call(SNAPSHOT_API, "list", version=version, params={"name": share})
             except DsmError as exc:
@@ -143,8 +147,8 @@ def run_deletion_test(client: DsmClient, password: str, say: Callable[[str], Non
     client.api_info([*API_NAMES, SNAPSHOT_API])
     info = client.call("SYNO.DSM.Info", "getinfo", version=client.best_version("SYNO.DSM.Info", 2) or 1)
     result.dsm = f"{(info or {}).get('model', '?')} · {(info or {}).get('version_string', '?')}"
-    result.versions = {api: client.best_version(api, 1) for api in (SHARE_API, USER_API, GROUP_API, LIST_API,
-                                                                  SNAPSHOT_API)}
+    result.versions = {api: client.best_version(api, 1) for api in (SHARE_API, USER_API, GROUP_API, LIST_API)}
+    result.versions[SNAPSHOT_API] = client.best_version(SNAPSHOT_API, SNAPSHOT_VERSION)
     say(f"NAS : {result.dsm}")
 
     def step(label: str) -> Step:
