@@ -149,6 +149,15 @@ son compte rendu (`relaxnas_essai_suppression_*.json`, rubrique `seen`) :
 Relevé sur le DS411 (DSM 6.2.4 Update 9, 30/12/2026) : après « Vider la corbeille » dans DSM, il reste
 un fichier `desktop.ini` (`isdir: false`) dans `#recycle`. RelaxNAS l'ignore, à cet endroit seulement.
 Un sous-dossier vide apparaît bien dans `files`, avec `isdir: true`. Sans instantané : `#snapshot`
-répond code 408, et `SYNO.Core.Share.Snapshot` `list` v1 (`name`) répond `{"snapshots": [], "total": 0}`.
+répond code 408.
+
+Relevé sur le DS415+ (DSM 7.1.1 Update 10, 31/12/2026), avec un instantané présent :
+- `SYNO.Core.Share.Snapshot` `list` **v1** répond `{"snapshots": [], "total": 0}` : **faux**, à ne jamais utiliser ;
+- la même en **v2** (`name` seul suffit) répond `{"snapshots": [{"time": "GMT+01-2026.12.31-19.07.49"}], "total": 1}`,
+  et `total: 0` pour un dossier sans instantané ;
+- `#snapshot` répond code 408 même quand un instantané existe : ce code ne prouve rien ;
+- corbeille vidée : `desktop.ini` reste, comme sur DSM 6.
+
+Sans la v2, RelaxNAS garde le dossier. À relever sur le DS411 : a-t-il la v2 ?
 
 Tant que ce n'est pas relevé, toute réponse différente de celle attendue fait **garder** le dossier.

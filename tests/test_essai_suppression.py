@@ -228,13 +228,13 @@ def test_folder_missing_while_shown_is_not_empty():
 def test_hidden_snapshots(answer, reason):
     """Instantanés non visibles dans le dossier : demandés à DSM, si son API existe."""
     nas = FakeNas()
-    nas._api_cache[SNAPSHOT_API] = {"maxVersion": 1, "minVersion": 1}
+    nas._api_cache[SNAPSHOT_API] = {"maxVersion": 2, "minVersion": 1}
     real = nas._send
 
     def send(api, method, version, params, transport, path=None):
         if api != SNAPSHOT_API:
             return real(api, method, version, params, transport, path)
-        assert (method, params) == ("list", {"name": "RelaxEssai"})
+        assert (method, version, params) == ("list", 2, {"name": "RelaxEssai"})
         return Response({"success": False, "error": {"code": answer}} if isinstance(answer, int)
                         else {"success": True, "data": answer})
 
@@ -243,6 +243,35 @@ def test_hidden_snapshots(answer, reason):
         assert reason in kept(nas)
     else:
         assert why_not_empty(nas, "RelaxEssai") == ""
+
+
+def test_snapshot_seen_only_by_version_2():
+    """DS415+ (DSM 7.1.1) : la version 1 répond « total 0 » alors qu'un instantané existe."""
+    nas = FakeNas()
+    nas._api_cache[SNAPSHOT_API] = {"maxVersion": 2, "minVersion": 1}
+    real = nas._send
+
+    def send(api, method, version, params, transport, path=None):
+        if api != SNAPSHOT_API:
+            return real(api, method, version, params, transport, path)
+        found = [{"time": "GMT+01-2026.12.31-19.07.49"}] if version == 2 else []
+        return Response({"success": True, "data": {"snapshots": found, "total": len(found)}})
+
+    nas._send = send
+    assert "contient 1 instantané" in kept(nas)
+
+
+def test_version_1_alone_is_never_trusted():
+    nas = FakeNas()
+    nas._api_cache[SNAPSHOT_API] = {"maxVersion": 1, "minVersion": 1}
+    real = nas._send
+
+    def send(api, *args, **kwargs):
+        assert api != SNAPSHOT_API  # sa réponse ne prouverait rien : pas demandée
+        return real(api, *args, **kwargs)
+
+    nas._send = send
+    assert "instantanés : lecture impossible (version 2 absente" in kept(nas)
 
 
 def test_report_keeps_what_dsm_answered():
